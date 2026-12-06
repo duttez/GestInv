@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GestInv" />
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2897/2897785.png" />
+    <title>GestInv - Inventario Local</title>
+    <link rel="manifest" href="manifest.json" />
+    <!-- SheetJS para leer y escribir .xlsx en local -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --success: #16a34a;
+            --warning: #d97706;
+            --danger: #dc2626;
+            --border: #cbd5e1;
+            --input-bg: #f8fafc;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0f172a;
+                --card: #1e293b;
+                --text: #f8fafc;
+                --muted: #94a3b8;
+                --primary: #3b82f6;
+                --primary-dark: #2563eb;
+                --border: #334155;
+                --input-bg: #0f172a;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            padding-bottom: 85px;
+        }
+
+        /* Cabecera fija */
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: var(--card);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 14px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .file-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 58%;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 8px;
+            padding: 9px 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: #fff;
+        }
+
+        .btn-warning {
+            background: var(--warning);
+            color: #fff;
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+
+        .btn-sm {
+            padding: 6px 10px;
+            font-size: 0.78rem;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        input[type="search"],
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--input-bg);
+            color: var(--text);
+            font-size: 0.95rem;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 8px;
+            text-align: center;
+            border-radius: 8px;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .tab.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+        }
+
+        /* Lista de productos */
+        main {
+            padding: 12px;
+            max-width: 700px;
+            margin: 0 auto;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 50px 20px;
+            background: var(--card);
+            border-radius: 14px;
+            border: 1px dashed var(--border);
+            margin-top: 20px;
+        }
+
+        .empty-state h2 {
+            font-size: 1.15rem;
+            margin-bottom: 8px;
+        }
+
+        .empty-state p {
+            color: var(--muted);
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+        }
+
+        .product-card {
+            background: var(--card);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            margin-bottom: 10px;
+            overflow: hidden;
+            transition: border-color 0.2s;
+        }
+
+        .product-card.completed {
+            border-left: 5px solid var(--success);
+        }
+
+        .product-card.partial {
+            border-left: 5px solid var(--warning);
+        }
+
+        .product-card.pending {
+            border-left: 5px solid var(--border);
+        }
+
+        .card-header {
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            gap: 10px;
+        }
+
+        .prod-name {
+            font-weight: 700;
+            font-size: 0.98rem;
+            line-height: 1.25;
+        }
+
+        .prod-meta {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-top: 3px;
+        }
+
+        .badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 99px;
+            white-space: nowrap;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+        }
+
+        .badge.ok {
+            background: rgba(22, 163, 74, 0.15);
+            color: var(--success);
+            border-color: var(--success);
+        }
+
+        .card-body {
+            padding: 12px 14px;
+            border-top: 1px solid var(--border);
+            background: rgba(148, 163, 184, 0.05);
+            display: none;
+        }
+
+        .product-card.open .card-body {
+            display: block;
+        }
+
+        .unit-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 10px;
+        }
+
+        .unit-field label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: var(--muted);
+        }
+
+        .unit-field input {
+            width: 100%;
+            padding: 10px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-align: center;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text);
+        }
+
+        .unit-field input:focus {
+            outline: 2px solid var(--primary);
+            border-color: transparent;
+        }
+
+        .card-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        /* Barra inferior fija */
+        footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 20;
+            background: var(--card);
+            border-top: 1px solid var(--border);
+            padding: 10px 14px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        footer .btn {
+            flex: 1;
+            max-width: 340px;
+            padding: 12px;
+            font-size: 0.95rem;
+        }
+
+        /* Modal de comprobación */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 50;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-backdrop.show {
+            display: flex;
+        }
+
+        .modal {
+            background: var(--card);
+            border-radius: 14px;
+            max-width: 440px;
+            width: 100%;
+            padding: 20px;
+            border: 1px solid var(--border);
+        }
+
+        .modal h3 {
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+        }
+
+        .modal p {
+            font-size: 0.9rem;
+            color: var(--muted);
+            margin-bottom: 12px;
+            line-height: 1.4;
+        }
+
+        .stat-box {
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+            font-size: 0.88rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="top-bar">
+            <div class="file-title" id="fileNameDisplay">Sin archivo cargado</div>
+            <div style="display:flex; gap:6px;">
+                <button class="btn btn-outline btn-sm" onclick="document.getElementById('fileInput').click()">📂 Cargar
+                    Excel</button>
+                <button class="btn btn-outline btn-sm" id="resetBtn" style="display:none;"
+                    onclick="resetInventory()">🗑️</button>
+            </div>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" hidden />
+        </div>
+
+        <div id="filterArea" style="display:none;">
+            <div class="controls">
+                <input type="search" id="searchInput" placeholder="🔍 Buscar producto o cód..." />
+                <select id="familyFilter">
+                    <option value="">Todas las familias</option>
+                </select>
+            </div>
+            <div class="tabs">
+                <div class="tab active" data-filter="all" onclick="setStatusFilter('all')">Todos (<span
+                        id="countAll">0</span>)</div>
+                <div class="tab" data-filter="pending" onclick="setStatusFilter('pending')">Pendientes (<span
+                        id="countPending">0</span>)</div>
+                <div class="tab" data-filter="done" onclick="setStatusFilter('done')">Contados (<span
+                        id="countDone">0</span>)</div>
+            </div>
+        </div>
+    </header>
+
+    <main id="appContent">
+        <div class="empty-state">
+            <h2>Control de Inventario Local</h2>
+            <p>Carga el archivo Excel mensual del restaurante (.xlsx). Todo se procesa y guarda en tu dispositivo sin
+                necesidad de conexión.</p>
+            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 Seleccionar Excel
+                del mes</button>
+        </div>
+    </main>
+
+    <footer id="footerBar" style="display:none;">
+        <button class="btn btn-success" onclick="checkBeforeExport()">💾 Comprobar y Exportar Excel</button>
+    </footer>
+
+    <!-- Modal de validación antes de exportar -->
+    <div class="modal-backdrop" id="exportModal">
+        <div class="modal">
+            <h3 id="modalTitle">⚠️ Revisión antes de exportar</h3>
+            <p id="modalDesc">Se han detectado celdas de cantidad sin rellenar en el inventario:</p>
+            <div class="stat-box" id="modalStats"></div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="goToPending()">🔍 Revisar productos pendientes</button>
+                <button class="btn btn-warning" onclick="exportExcel(true)">0️⃣ Rellenar vacíos con 0 y
+                    Exportar</button>
+                <button class="btn btn-outline" onclick="exportExcel(false)">📄 Exportar dejando vacíos en
+                    blanco</button>
+                <button class="btn btn-outline" style="border:none; color:var(--muted);"
+                    onclick="closeModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
