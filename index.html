@@ -4,12 +4,13 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#0f172a" id="metaThemeColor" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GestInv" />
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2897/2897785.png" />
-    <title>GestInv - Inventario Local</title>
+    <title>GestInv - Inventario y Pedidos Local</title>
     <link rel="manifest" href="manifest.json" />
     <!-- SheetJS para leer y escribir .xlsx en local -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -20,21 +21,35 @@
 
     <header>
         <div class="top-bar">
-            <div class="file-title" id="fileNameDisplay">Sin archivo cargado</div>
-            <div style="display:flex; gap:6px;">
-                <button class="btn btn-outline btn-sm" onclick="document.getElementById('fileInput').click()">📂 Cargar
-                    Excel</button>
-                <button class="btn btn-outline btn-sm" id="resetBtn" style="display:none;"
-                    onclick="resetInventory()">🗑️</button>
+            <div class="brand-wrap">
+                <div class="file-title" id="fileNameDisplay">GestInv</div>
+                <span class="mode-pill" id="modeBadge" style="display:none;"></span>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-outline btn-sm" id="homeBtn" style="display:none;" onclick="goToHomeScreen()"
+                    title="Volver a inicio / cambiar archivo">🏠 Inicio</button>
+                <button class="btn btn-primary btn-sm" id="addProductBtn" style="display:none;"
+                    onclick="openAddProductModal()" title="Añadir producto no listado">➕ Añadir</button>
+                <button class="btn btn-outline btn-icon btn-sm" id="resetBtn" style="display:none;"
+                    onclick="resetInventory()" title="Borrar sesión actual">🗑️</button>
+                <button class="btn btn-outline btn-icon btn-sm" id="themeToggleBtn" onclick="toggleTheme()"
+                    title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">🌙</button>
+                <button class="btn btn-outline btn-icon btn-sm" onclick="openHelpModal()" title="Ayuda"
+                    aria-label="Ayuda">❓</button>
+                <button class="btn btn-outline btn-icon btn-sm" onclick="openContactModal()"
+                    title="Contacto y mejoras" aria-label="Contacto y mejoras">✉️</button>
             </div>
             <input type="file" id="fileInput" accept=".xlsx,.xls" hidden />
         </div>
 
         <div id="filterArea" style="display:none;">
-            <div class="controls">
-                <input type="search" id="searchInput" placeholder="🔍 Buscar producto o cód..." />
+            <div class="controls" id="controlsGrid">
+                <input type="search" id="searchInput" class="search-input" placeholder="🔍 Buscar producto o cód..." />
                 <select id="familyFilter">
                     <option value="">Todas las familias</option>
+                </select>
+                <select id="locationFilter">
+                    <option value="">Todos los lugares</option>
                 </select>
             </div>
             <div class="tabs">
@@ -42,27 +57,30 @@
                         id="countAll">0</span>)</div>
                 <div class="tab" data-filter="pending" onclick="setStatusFilter('pending')">Pendientes (<span
                         id="countPending">0</span>)</div>
-                <div class="tab" data-filter="done" onclick="setStatusFilter('done')">Contados (<span
-                        id="countDone">0</span>)</div>
+                <div class="tab" data-filter="done" onclick="setStatusFilter('done')"><span
+                        id="tabDoneLabel">Contados</span> (<span id="countDone">0</span>)</div>
             </div>
         </div>
     </header>
 
-    <main id="appContent">
-        <div class="empty-state">
-            <h2>Control de Inventario Local</h2>
-            <p>Carga el archivo Excel mensual del restaurante (.xlsx). Todo se procesa y guarda en tu dispositivo sin
-                necesidad de conexión.</p>
-            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 Seleccionar Excel
-                del mes</button>
-        </div>
-    </main>
+    <main id="appContent"></main>
+
+    <!-- Barra flotante rápida de suma/resta -->
+    <div class="quick-bar" id="quickBar" aria-label="Ajuste rápido de cantidad">
+        <button type="button" class="quick-btn neg" data-delta="-10">-10</button>
+        <button type="button" class="quick-btn neg" data-delta="-5">-5</button>
+        <button type="button" class="quick-btn neg" data-delta="-1">-1</button>
+        <button type="button" class="quick-btn pos" data-delta="1">+1</button>
+        <button type="button" class="quick-btn pos" data-delta="5">+5</button>
+        <button type="button" class="quick-btn pos" data-delta="10">+10</button>
+    </div>
 
     <footer id="footerBar" style="display:none;">
-        <button class="btn btn-success" onclick="checkBeforeExport()">💾 Comprobar y Exportar Excel</button>
+        <button class="btn btn-success" id="footerExportBtn" onclick="handleFooterExport()">💾 Comprobar y Exportar
+            Excel</button>
     </footer>
 
-    <!-- Modal de validación antes de exportar -->
+    <!-- Modal de validación antes de exportar Inventario -->
     <div class="modal-backdrop" id="exportModal">
         <div class="modal">
             <h3 id="modalTitle">⚠️ Revisión antes de exportar</h3>
@@ -74,12 +92,181 @@
                     Exportar</button>
                 <button class="btn btn-outline" onclick="exportExcel(false)">📄 Exportar dejando vacíos en
                     blanco</button>
-                <button class="btn btn-outline" style="border:none; color:var(--muted);"
-                    onclick="closeModal()">Cancelar</button>
+                <button class="btn btn-outline btn-ghost" onclick="closeModal()">Cancelar</button>
             </div>
         </div>
     </div>
 
+    <!-- Modal Añadir / Editar Producto de Inventario -->
+    <div class="modal-backdrop" id="productModal">
+        <div class="modal modal-lg">
+            <h3 id="productModalTitle">➕ Añadir producto</h3>
+            <form id="productForm" onsubmit="saveProductForm(event)">
+                <input type="hidden" id="prodFormId" />
+                <input type="hidden" id="prodFormMode" value="add" />
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="prodFormCode">Cód. Artículo *</label>
+                        <input type="text" id="prodFormCode" required placeholder="Ej: 0103" />
+                    </div>
+                    <div class="form-group">
+                        <label for="prodFormFamily">Familia</label>
+                        <input type="text" id="prodFormFamily" list="familyDatalist" placeholder="Ej: Bebidas" />
+                        <datalist id="familyDatalist"></datalist>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="prodFormName">Nombre del producto *</label>
+                    <input type="text" id="prodFormName" required placeholder="Ej: Aceite 10 ML Tarrina" />
+                </div>
+
+                <div class="form-group">
+                    <label for="prodFormSubFamily">SubFamilia</label>
+                    <input type="text" id="prodFormSubFamily" placeholder="Opcional" />
+                </div>
+
+                <div class="form-group">
+                    <label for="prodFormLocation">Lugar / Localización (separado por " / ")</label>
+                    <input type="text" id="prodFormLocation" placeholder="Ej: Secos / Barra" />
+                    <div class="location-chips" id="locationChips"></div>
+                </div>
+
+                <div class="form-group">
+                    <div class="formats-header">
+                        <label>Formatos de conteo *</label>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="addFormatRow()">+ Añadir
+                            formato</button>
+                    </div>
+                    <div id="formatsList" class="formats-list"></div>
+                </div>
+
+                <div class="modal-actions-row">
+                    <button type="button" class="btn btn-outline" onclick="closeProductModal()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="prodFormSubmitBtn">Guardar producto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Editar Producto Conway -->
+    <div class="modal-backdrop" id="conwayEditModal">
+        <div class="modal">
+            <h3>✏️ Editar producto Conway</h3>
+            <form id="conwayEditForm" onsubmit="saveConwayEdit(event)">
+                <input type="hidden" id="conwayEditId" />
+
+                <div class="form-group">
+                    <label for="conwayEditIngredient">Ingrediente *</label>
+                    <input type="text" id="conwayEditIngredient" required />
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="conwayEditQty">Cantidad total (Col F)</label>
+                        <input type="number" step="any" id="conwayEditQty" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="conwayEditCoef">Coeficiente</label>
+                        <input type="number" step="any" id="conwayEditCoef" required />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="conwayEditStock">Stock en almacén</label>
+                    <input type="number" step="any" min="0" id="conwayEditStock" placeholder="Vacío" />
+                </div>
+
+                <div class="modal-actions-row">
+                    <button type="button" class="btn btn-outline" onclick="closeConwayEditModal()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Ayuda -->
+    <div class="modal-backdrop" id="helpModal">
+        <div class="modal modal-lg">
+            <h3>❓ Guía rápida de GestInv</h3>
+            <div class="help-content">
+                <div class="help-section">
+                    <h4>📦 Modo Inventario Mensual</h4>
+                    <ul>
+                        <li><strong>Cargar archivo:</strong> selecciona el Excel mensual (<code>.xlsx</code>). Todo se
+                            procesa localmente sin conexión.</li>
+                        <li><strong>Estados:</strong> un producto pasa a <span class="text-success">Contado
+                                (verde)</span> solo cuando <strong>todas</strong> sus casillas tienen número. Si falta
+                            alguna, queda como <span class="text-warning">Parcial (naranja)</span> y sigue apareciendo
+                            en <strong>Pendientes</strong>.</li>
+                        <li><strong>Filtro por Lugar:</strong> usa el selector de ubicación para filtrar por zona
+                            (ej. <em>Barra</em> incluye productos en <em>Secos / Barra</em>). Los artículos nuevos sin
+                            ubicación conocida se marcan como <strong>Sin asignar</strong>.</li>
+                        <li><strong>Añadir y editar:</strong> pulsa <strong>➕ Añadir</strong> en la cabecera para
+                            productos no listados o <strong>✏️ Editar</strong> dentro de cada ficha para corregir sus
+                            datos.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>🚚 Modo Pedido Conway</h4>
+                    <ul>
+                        <li>Carga el Excel de pedido (filas <code>Ingrediente - ...</code> en columna A).</li>
+                        <li>Se calcula automáticamente <code>Necesidad = Cantidad total / Coeficiente</code>.
+                        </li>
+                        <li>Introduce el <strong>Stock en almacén</strong> y obtén el <strong>Resultado total</strong>
+                            sin redondeos (verde si hay que pedir &gt; 0, rojo si sobra &lt; 0).</li>
+                        <li>Pulsa <strong>✏️ Editar</strong> en cualquier tarjeta para ajustar cantidad, coeficiente o
+                            stock al instante.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>⚡ Barra rápida y Exportación</h4>
+                    <ul>
+                        <li>Al tocar cualquier casilla numérica aparece la barra <strong>-10 -5 -1 +1 +5 +10</strong>
+                            encima del pie para sumar o restar sin perder el foco.</li>
+                        <li>Pulsa el botón verde inferior para exportar el <code>.xlsx</code> final y compartirlo por
+                            WhatsApp, correo o guardarlo en tu dispositivo.</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-actions" style="margin-top: 14px;">
+                <button class="btn btn-primary" onclick="closeHelpModal()">Entendido</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Contacto / Mejoras -->
+    <div class="modal-backdrop" id="contactModal">
+        <div class="modal modal-lg">
+            <h3>✉️ Contacto, Fallos y Mejoras</h3>
+            <p>
+                ¿Has encontrado algún error, tienes una sugerencia o han aparecido productos nuevos sin lugar asignado?
+                Puedes abrir una incidencia directamente en GitHub (no se requiere correo personal).
+            </p>
+
+            <div id="novedadesSection" class="novedades-box" style="display:none;">
+                <div class="novedades-header">
+                    <strong>📍 Productos sin asignar / cambios de lugar en esta sesión</strong>
+                    <button type="button" class="btn btn-primary btn-sm" id="copyNovedadesBtn"
+                        onclick="copyNovedades()">📋 Copiar novedades</button>
+                </div>
+                <textarea id="novedadesText" readonly rows="5"></textarea>
+                <small class="novedades-hint" id="copyFeedback"></small>
+            </div>
+
+            <div class="modal-actions" style="margin-top: 12px;">
+                <a class="btn btn-primary" href="https://github.com/duttez/GestInv/issues/new" target="_blank"
+                    rel="noopener noreferrer">🐙 Abrir Issue en GitHub</a>
+                <button class="btn btn-outline btn-ghost" onclick="closeContactModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="catalog.js"></script>
+    <script src="conway.js"></script>
     <script src="app.js"></script>
 </body>
 

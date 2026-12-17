@@ -1,5 +1,5 @@
 {
-  "name": "GestInv - Inventario Local",
+  "name": "GestInv - Inventario y Pedidos Local",
   "short_name": "GestInv",
   "start_url": "./index.html",
   "display": "standalone",
