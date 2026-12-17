@@ -201,9 +201,10 @@ function showHomeScreen() {
       <section class="home-steps">
         <h3>Pasos rápidos de uso</h3>
         <ol>
-          <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong>.</li>
-          <li>Usa el buscador, los filtros y la barra rápida <strong>-10 / +10</strong> para contar ágilmente.</li>
-          <li>Exporta el resultado final y compártelo directamente por WhatsApp, correo o archivos.</li>
+          <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong> (tu progreso se guarda automáticamente en el dispositivo).</li>
+          <li><strong>Inventario Mensual:</strong> filtra por familia o lugar, rellena todos los formatos de cada producto para pasarlo a verde y usa <strong>➕ Añadir</strong> o <strong>✏️ Editar</strong> si necesitas corregir datos.</li>
+          <li><strong>Pedido Conway:</strong> introduce el stock en almacén para calcular el resultado total y el pedido recomendado. Si un artículo muestra <strong>⚠️ Sin coeficiente</strong>, pulsa en el aviso o en <strong>✏️ Editar</strong> para asignarlo.</li>
+          <li>Usa el buscador, la barra rápida <strong>-10 / +10</strong> y el botón verde inferior para exportar el Excel final. Tienes más detalles en <strong>❓</strong> y reporte de mejoras en <strong>✉️</strong>.</li>
         </ol>
       </section>
     </div>

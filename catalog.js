@@ -1,4 +1,4 @@
-// Diccionario predefinido de ubicaciones por código de artículo (195 entradas)
+// Diccionario predefinido de ubicaciones por código de artículo (198 entradas)
 const DEFAULT_LOCATIONS = {
   '0103': 'Secos / Barra',
   '0487': 'Apex',
@@ -194,7 +194,10 @@ const DEFAULT_LOCATIONS = {
   '0104': 'Secos / Barra',
   '0483': 'Secos',
   '0464': 'Secos / Cocina',
-  '0141': 'Nevera'
+  '0141': 'Nevera',
+  '0093': 'Congelador',
+  '0451': 'Secos barra',
+  '0327': 'Sótano oficina'
 };
 
 // Diccionario predefinido de coeficientes por código de artículo (133 entradas)

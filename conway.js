@@ -135,6 +135,53 @@ function computeConwayItem(item) {
   };
 }
 
+function getConwayStatusBadge(calc) {
+  if (!calc.hasValidCoef) {
+    return {
+      text: "⚠️ Sin coeficiente",
+      cls: "badge partial conway-status-btn",
+    };
+  }
+  if (calc.resultadoTotal === null) {
+    return {
+      text: "Pendiente",
+      cls: "badge conway-status-btn",
+    };
+  }
+  if (calc.resultadoTotal < 0) {
+    return {
+      text: "No se recomienda hacer pedido",
+      cls: "badge danger conway-status-btn",
+    };
+  }
+  if (calc.resultadoTotal > 0) {
+    const recommendedUnits = Math.ceil(calc.resultadoTotal);
+    return {
+      text: `Se recomienda pedir: ${recommendedUnits}`,
+      cls: "badge ok conway-status-btn",
+    };
+  }
+  return {
+    text: `Pedido: ${formatConwayNumber(calc.resultadoTotal)}`,
+    cls: "badge conway-status-btn",
+  };
+}
+
+function handleConwayStatusClick(itemId) {
+  const item = state.conwayItems.find((i) => i.id === itemId);
+  if (!item) return;
+  const calc = computeConwayItem(item);
+  if (!calc.hasValidCoef) {
+    openConwayEditModal(itemId);
+    return;
+  }
+  const input = document.getElementById(`conway_input_${itemId}`);
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
 function getConwayItemStatus(item) {
   const calc = computeConwayItem(item);
   return calc.hasStock && calc.hasValidCoef ? "done" : "pending";
@@ -192,17 +239,7 @@ function renderConwayProducts() {
     .map((item) => {
       const calc = computeConwayItem(item);
       const stockVal = item.stockAlmacen !== null ? item.stockAlmacen : "";
-
-      let resultBadgeText = "Pendiente";
-      let resultBadgeClass = "badge";
-      if (!calc.hasValidCoef) {
-        resultBadgeText = "⚠️ Sin coeficiente";
-        resultBadgeClass = "badge partial";
-      } else if (calc.resultadoTotal !== null) {
-        resultBadgeText = `Pedido: ${formatConwayNumber(calc.resultadoTotal)}`;
-        if (calc.resultadoTotal > 0) resultBadgeClass = "badge ok";
-        else if (calc.resultadoTotal < 0) resultBadgeClass = "badge danger";
-      }
+      const badgeInfo = getConwayStatusBadge(calc);
 
       const missingClass = !calc.hasValidCoef ? " conway-missing" : "";
       const missingHelpHtml = !calc.hasValidCoef
@@ -222,7 +259,12 @@ function renderConwayProducts() {
               Necesidad: <strong class="conway-need">${calc.hasValidCoef ? formatConwayNumber(calc.necesidad) : "—"}</strong>
             </div>
           </div>
-          <span class="${resultBadgeClass}" id="conway_badge_${item.id}">${resultBadgeText}</span>
+          <button
+            type="button"
+            class="${badgeInfo.cls}"
+            id="conway_badge_${item.id}"
+            onclick="handleConwayStatusClick('${item.id}')"
+          >${badgeInfo.text}</button>
         </div>
 
         <div class="conway-body">
@@ -244,16 +286,16 @@ function renderConwayProducts() {
               />
             </div>
 
-            <div class="conway-result-box">
+            <div class="unit-field conway-result-field">
               <span class="conway-result-label">Resultado total</span>
-              <span class="conway-result-value" id="conway_res_${item.id}">
+              <div class="conway-result-box" id="conway_res_${item.id}" role="status" aria-live="polite">
                 ${calc.resultadoTotal !== null ? formatConwayNumber(calc.resultadoTotal) : "—"}
-              </span>
+              </div>
             </div>
           </div>
 
           <div class="card-actions">
-            <button class="btn btn-outline btn-sm" onclick="clearConwayStock('${item.id}')">Limpiar</button>
+            <button class="btn btn-outline btn-sm" onclick="clearConwayStock('${item.id}')">🧹 Limpiar</button>
             <button class="btn btn-outline btn-sm" onclick="openConwayEditModal('${item.id}')">✏️ Editar</button>
           </div>
         </div>
@@ -292,21 +334,9 @@ function updateConwayStock(itemId, rawVal, silent = false) {
 
     const badge = document.getElementById(`conway_badge_${itemId}`);
     if (badge) {
-      if (!calc.hasValidCoef) {
-        badge.textContent = "⚠️ Sin coeficiente";
-        badge.className = "badge partial";
-      } else if (calc.resultadoTotal !== null) {
-        badge.textContent = `Pedido: ${formatConwayNumber(calc.resultadoTotal)}`;
-        badge.className =
-          calc.resultadoTotal > 0
-            ? "badge ok"
-            : calc.resultadoTotal < 0
-              ? "badge danger"
-              : "badge";
-      } else {
-        badge.textContent = "Pendiente";
-        badge.className = "badge";
-      }
+      const badgeInfo = getConwayStatusBadge(calc);
+      badge.textContent = badgeInfo.text;
+      badge.className = badgeInfo.cls;
     }
 
     const resEl = document.getElementById(`conway_res_${itemId}`);

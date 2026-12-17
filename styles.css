@@ -602,15 +602,47 @@ main {
 
 .conway-header {
   display: flex;
+  flex-direction: row;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
 
 .conway-title-wrap {
-  flex: 1;
+  flex: 1 1 145px;
   min-width: 0;
+}
+
+.conway-status-btn {
+  width: auto;
+  max-width: 48%;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.25;
+  flex: 0 1 auto;
+  transition: transform 0.1s, opacity 0.15s;
+}
+
+@media (max-width: 360px) {
+  .conway-status-btn {
+    max-width: 100%;
+  }
+}
+
+.conway-status-btn:active {
+  transform: scale(0.98);
 }
 
 .conway-need {
@@ -624,28 +656,34 @@ main {
   align-items: end;
 }
 
-.conway-result-box {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 10px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 62px;
+.conway-input-row .unit-field input {
+  height: 46px;
+  line-height: 1.25;
 }
 
 .conway-result-label {
-  font-size: 0.75rem;
-  color: var(--muted);
+  display: block;
+  font-size: 0.78rem;
   font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--muted);
 }
 
-.conway-result-value {
-  font-size: 1.18rem;
-  font-weight: 800;
-  margin-top: 2px;
+.conway-result-box {
+  width: 100%;
+  height: 46px;
+  padding: 10px;
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Barra rápida flotante encima del footer */
@@ -887,6 +925,11 @@ footer .btn {
 
 .text-warning {
   color: var(--warning);
+  font-weight: 700;
+}
+
+.text-danger {
+  color: var(--danger);
   font-weight: 700;
 }
 
