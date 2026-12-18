@@ -1,5 +1,16 @@
-// Lógica del modo Pedido Conway (.xlsx)
+/**
+ * Módulo de Pedido Conway (.xlsx).
+ * Gestiona la lectura del libro Excel de previsión Conway, el cruce de códigos con
+ * DEFAULT_COEFFICIENTS (catalog.js), el cálculo en tiempo real frente al stock de almacén,
+ * el renderizado de tarjetas interactivas, la edición puntual y la exportación final.
+ */
 
+/**
+ * Convierte un valor leído de Excel o de un input HTML a número válido.
+ * Acepta tanto punto como coma decimal (formato habitual en español).
+ * @param {*} val Valor crudo de celda o formulario.
+ * @returns {number|null} Número parseado o null si está vacío o no es numérico.
+ */
 function parseExcelNumber(val) {
   if (val === null || val === undefined || val === "") return null;
   if (typeof val === "number") return isNaN(val) ? null : val;
@@ -9,20 +20,48 @@ function parseExcelNumber(val) {
   return isNaN(num) ? null : num;
 }
 
+/**
+ * Redondea un número a 2 decimales evitando imprecisiones binarias de coma flotante.
+ * Se suma Number.EPSILON antes de multiplicar para que valores frontera (ej. 1.005)
+ * no queden ligeramente por debajo en IEEE-754 y redondeen correctamente hacia arriba.
+ * @param {number} num Valor numérico a redondear.
+ * @returns {number} Valor redondeado a 2 decimales.
+ */
 function round2(num) {
   return Math.round((num + Number.EPSILON) * 100) / 100;
 }
 
+/**
+ * Elimina ruido residual de coma flotante (ej. 0.30000000000000004) al mostrar cifras.
+ * @param {number|null} num Número a limpiar.
+ * @returns {number|null} Número con precisión limpia o null si no es válido.
+ */
 function cleanFloat(num) {
   if (num === null || num === undefined || isNaN(num)) return null;
   return parseFloat(Number(num).toPrecision(12));
 }
 
+/**
+ * Formatea un número para su visualización en tarjetas Conway.
+ * @param {number|null} num Valor numérico.
+ * @returns {string} Representación textual limpia o "—" si no existe valor.
+ */
 function formatConwayNumber(num) {
   if (num === null || num === undefined || isNaN(num)) return "—";
   return String(cleanFloat(num));
 }
 
+/**
+ * Lee un libro Excel de Pedido Conway, extrae los ingredientes y carga el estado inicial.
+ * - Solo procesa filas cuya columna A empiece por "Ingrediente -".
+ * - Lee "Cantidad total" de la columna F (índice 5) e ignora por completo la columna H,
+ *   ya que el cálculo de necesidad propio a partir del coeficiente es más fiable y uniforme
+ *   que la cifra precalculada en la hoja origen.
+ * - Extrae el código entre paréntesis al final del ingrediente para buscar su coeficiente en DEFAULT_COEFFICIENTS.
+ * @param {ArrayBuffer} arrayBuffer Contenido binario del archivo .xlsx.
+ * @param {string} fileName Nombre del archivo seleccionado.
+ * @returns {boolean} true si se cargaron artículos válidos; false en caso contrario.
+ */
 function parseConwayWorkbook(arrayBuffer, fileName) {
   const workbook = XLSX.read(arrayBuffer, { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
@@ -47,8 +86,10 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     if (!/^ingrediente\s*-/i.test(colA)) continue;
 
     const ingredient = colA.replace(/^ingrediente\s*-\s*/i, "").trim() || colA;
+    // Columna F (índice 5): Cantidad total; la columna H se ignora intencionadamente.
     const cantidadTotal = parseExcelNumber(row[5]);
 
+    // El código del artículo viene entre paréntesis al final del nombre (ej. "... (0103)").
     const codeMatch = ingredient.match(/\(([^)]+)\)\s*$/);
     const code = codeMatch ? codeMatch[1].trim() : "";
 
@@ -63,6 +104,7 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
         coeficiente = dictVal;
       }
     }
+    // Coeficiente 0 o ausente evita divisiones inválidas y activa el aviso visual al usuario.
     const missingCoefficient = coeficiente === 0;
 
     parsedItems.push({
@@ -103,6 +145,12 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
   return true;
 }
 
+/**
+ * Calcula en tiempo real la necesidad, el resultado total y la clase visual de un artículo Conway.
+ * Tanto "necesidad" como "resultadoTotal" se redondean a 2 decimales con round2.
+ * @param {Object} item Elemento de state.conwayItems.
+ * @returns {{hasValidCoef: boolean, necesidad: number|null, hasStock: boolean, resultadoTotal: number|null, statusClass: string}}
+ */
 function computeConwayItem(item) {
   const cantidad = Number(item.cantidadTotal);
   const coef = Number(item.coeficiente);
@@ -135,6 +183,13 @@ function computeConwayItem(item) {
   };
 }
 
+/**
+ * Obtiene el texto y las clases CSS del botón dinámico de estado en la cabecera de la tarjeta.
+ * Cuando el resultado es > 0 se redondea siempre hacia arriba con Math.ceil porque los pedidos
+ * a proveedor se realizan en unidades/cajas enteras y redondear a la baja dejaría falta de género.
+ * @param {Object} calc Resultado devuelto por computeConwayItem().
+ * @returns {{text: string, cls: string}} Etiqueta y clases del botón de estado.
+ */
 function getConwayStatusBadge(calc) {
   if (!calc.hasValidCoef) {
     return {
@@ -167,6 +222,11 @@ function getConwayStatusBadge(calc) {
   };
 }
 
+/**
+ * Gestiona el clic sobre el botón de estado de la cabecera Conway:
+ * si falta el coeficiente abre el modal de edición; si ya está configurado enfoca el campo de stock.
+ * @param {string} itemId Identificador del artículo Conway.
+ */
 function handleConwayStatusClick(itemId) {
   const item = state.conwayItems.find((i) => i.id === itemId);
   if (!item) return;
@@ -182,11 +242,19 @@ function handleConwayStatusClick(itemId) {
   }
 }
 
+/**
+ * Determina si un artículo Conway está completo ("done") o pendiente ("pending") para las pestañas.
+ * @param {Object} item Elemento de state.conwayItems.
+ * @returns {"done"|"pending"} Estado de progreso del artículo.
+ */
 function getConwayItemStatus(item) {
   const calc = computeConwayItem(item);
   return calc.hasStock && calc.hasValidCoef ? "done" : "pending";
 }
 
+/**
+ * Actualiza los contadores de las pestañas Todos / Pendientes / Calculados en modo Conway.
+ */
 function updateConwayCounters() {
   let pending = 0;
   let done = 0;
@@ -199,6 +267,10 @@ function updateConwayCounters() {
   document.getElementById("countDone").textContent = done;
 }
 
+/**
+ * Renderiza el listado de tarjetas Conway aplicando búsqueda y filtro de estado,
+ * e incluye un banner superior cuando existen artículos sin coeficiente o con valor 0.
+ */
 function renderConwayProducts() {
   const container = document.getElementById("appContent");
   const query = document
@@ -308,6 +380,14 @@ function renderConwayProducts() {
   updateQuickBarVisibility();
 }
 
+/**
+ * Actualiza el stock en almacén de un artículo Conway y recalcula su estado.
+ * Cuando silent es true (durante oninput), modifica el DOM de la tarjeta en sitio
+ * en lugar de re-renderizar todo el listado para no perder el foco ni cerrar el teclado móvil.
+ * @param {string} itemId Identificador del artículo.
+ * @param {string|number|null} rawVal Valor introducido por el usuario.
+ * @param {boolean} [silent=false] Si es true, evita reconstruir el HTML completo.
+ */
 function updateConwayStock(itemId, rawVal, silent = false) {
   const item = state.conwayItems.find((i) => i.id === itemId);
   if (!item) return;
@@ -349,6 +429,10 @@ function updateConwayStock(itemId, rawVal, silent = false) {
   }
 }
 
+/**
+ * Limpia el stock en almacén introducido para un artículo Conway concreto.
+ * @param {string} itemId Identificador del artículo.
+ */
 function clearConwayStock(itemId) {
   const item = state.conwayItems.find((i) => i.id === itemId);
   if (!item) return;
@@ -358,6 +442,10 @@ function clearConwayStock(itemId) {
   renderConwayProducts();
 }
 
+/**
+ * Abre el modal de edición con los valores actuales de un artículo Conway.
+ * @param {string} itemId Identificador del artículo.
+ */
 function openConwayEditModal(itemId) {
   const item = state.conwayItems.find((i) => i.id === itemId);
   if (!item) return;
@@ -374,10 +462,17 @@ function openConwayEditModal(itemId) {
   document.getElementById("conwayEditModal").classList.add("show");
 }
 
+/**
+ * Cierra el modal de edición de artículos Conway.
+ */
 function closeConwayEditModal() {
   document.getElementById("conwayEditModal").classList.remove("show");
 }
 
+/**
+ * Valida y guarda los cambios del modal de edición Conway tras confirmación del usuario.
+ * @param {SubmitEvent} e Evento de envío del formulario.
+ */
 function saveConwayEdit(e) {
   e.preventDefault();
   const itemId = document.getElementById("conwayEditId").value;
@@ -424,6 +519,13 @@ function saveConwayEdit(e) {
   renderConwayProducts();
 }
 
+/**
+ * Genera y comparte/descarga el Excel resumen de Pedido Conway (_PEDIDO_CONWAY.xlsx).
+ * Incluye la columna adicional "Pedido recomendado": entero redondeado hacia arriba
+ * con Math.ceil si el resultado es > 0, 0 si es <= 0 (no requiere pedido), o celda vacía
+ * si falta coeficiente o stock para evitar confundir filas incompletas con pedido cero.
+ * @returns {Promise<void>}
+ */
 async function exportConwayExcel() {
   if (!state.conwayItems.length) return;
 

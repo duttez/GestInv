@@ -1,4 +1,10 @@
-// Diccionario predefinido de ubicaciones por código de artículo (198 entradas)
+/**
+ * Catálogo central de datos maestros y utilidades de ubicación para GestInv.
+ * Centraliza ubicaciones predefinidas (Inventario) y coeficientes (Pedido Conway)
+ * para evitar duplicar diccionarios entre módulos y facilitar su mantenimiento.
+ */
+
+// Diccionario predefinido de ubicaciones por código de artículo (198 entradas).
 const DEFAULT_LOCATIONS = {
   '0103': 'Secos / Barra',
   '0487': 'Apex',
@@ -200,7 +206,8 @@ const DEFAULT_LOCATIONS = {
   '0327': 'Sótano oficina'
 };
 
-// Diccionario predefinido de coeficientes por código de artículo (133 entradas)
+// Diccionario predefinido de coeficientes por código de artículo (133 entradas).
+// Los códigos con valor 0 quedan registrados pero fuerzan el aviso "Sin coeficiente" en Conway.
 const DEFAULT_COEFFICIENTS = {
   '0103': 200,
   '0140': 48,
@@ -337,6 +344,7 @@ const DEFAULT_COEFFICIENTS = {
   '0141': 0
 };
 
+// Zonas habituales mostradas como chips de selección rápida al crear o editar productos.
 const STANDARD_LOCATIONS = [
   'Apex',
   'Barra',
@@ -349,6 +357,13 @@ const STANDARD_LOCATIONS = [
   'Sótano',
 ];
 
+/**
+ * Busca la ubicación predefinida de un artículo a partir de su código.
+ * Si no hay coincidencia exacta y el código es numérico corto, prueba rellenando
+ * con ceros a la izquierda (4 dígitos), ya que Excel suele eliminar los ceros iniciales.
+ * @param {string|number} code Código del artículo.
+ * @returns {string|null} Ubicación encontrada o null si no existe en el catálogo.
+ */
 function lookupDefaultLocation(code) {
   if (!code) return null;
   const trimmed = String(code).trim();
@@ -364,6 +379,12 @@ function lookupDefaultLocation(code) {
   return null;
 }
 
+/**
+ * Divide una cadena de ubicaciones compuestas (separadas por "/") en zonas individuales
+ * para poder filtrar por cualquier zona aunque el producto esté en varias.
+ * @param {string} locationStr Cadena de ubicación (ej. "Secos / Barra").
+ * @returns {string[]} Lista de zonas limpias y sin espacios sobrantes.
+ */
 function parseLocationTokens(locationStr) {
   if (!locationStr) return [];
   return String(locationStr)
@@ -372,6 +393,11 @@ function parseLocationTokens(locationStr) {
     .filter(Boolean);
 }
 
+/**
+ * Normaliza una cadena de ubicación eliminando duplicados sin distinguir mayúsculas/minúsculas.
+ * @param {string} locationStr Texto de ubicación introducido o leído del Excel.
+ * @returns {string} Ubicación normalizada con formato "Zona1 / Zona2" o "Sin asignar".
+ */
 function normalizeLocationString(locationStr) {
   const tokens = parseLocationTokens(locationStr);
   if (!tokens.length) return 'Sin asignar';

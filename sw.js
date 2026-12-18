@@ -1,4 +1,13 @@
+/**
+ * Service Worker de GestInv 2.0.
+ * Permite el funcionamiento completo sin conexión (offline-first) dentro de cámaras
+ * o almacenes sin cobertura mediante una estrategia Cache-First sobre los recursos de la app.
+ */
+
+// Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
 const CACHE_NAME = "gestinv-cache-v6";
+
+// Recursos esenciales del shell de la app y librería SheetJS necesarios para trabajar offline.
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +19,8 @@ const ASSETS = [
   "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
 ];
 
+// Instalación: precachea todos los recursos críticos y fuerza la activación inmediata
+// (skipWaiting) para que el usuario no quede anclado a una versión anterior en segundo plano.
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
@@ -19,6 +30,8 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Activación: elimina cachés de versiones obsoletas para liberar espacio y toma el control
+// inmediato de las pestañas abiertas (clients.claim).
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
@@ -32,6 +45,10 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// Interceptación de peticiones (Cache-First con respaldo en red y fallback offline):
+// 1. Busca primero en caché ignorando parámetros query (ignoreSearch) para garantizar acierto local.
+// 2. Si no está en caché, intenta descargarlo de la red.
+// 3. Si no hay conexión y falla la red, devuelve index.html como shell de respaldo.
 self.addEventListener("fetch", (e) => {
   e.respondWith(
       caches.match(e.request, { ignoreSearch: true }).then((res) => {

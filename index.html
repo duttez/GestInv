@@ -200,9 +200,10 @@
                                 (verde)</span> solo cuando <strong>todas</strong> sus casillas tienen número. Si falta
                             alguna, queda como <span class="text-warning">Parcial (naranja)</span> y sigue apareciendo
                             en <strong>Pendientes</strong> junto a los productos sin tocar.</li>
-                        <li><strong>Filtro por Lugar:</strong> usa el selector de ubicación para filtrar por zona
-                            (ej. <em>Barra</em> incluye productos en <em>Secos / Barra</em>). Los artículos nuevos sin
-                            ubicación conocida se marcan como <strong>Sin asignar</strong>.</li>
+                        <li><strong>Filtro por Lugar:</strong> el catálogo integrado incluye <strong>198 ubicaciones
+                                predefinidas</strong>; los artículos nuevos sin ubicación conocida se marcan como
+                            <strong>Sin asignar</strong>. Usa el selector para filtrar por zona (ej. <em>Barra</em>
+                            incluye productos en <em>Secos / Barra</em>).</li>
                         <li><strong>Añadir y editar:</strong> pulsa <strong>➕ Añadir</strong> en la cabecera para
                             productos no listados o <strong>✏️ Editar</strong> dentro de cada ficha para corregir su
                             ubicación, datos o formatos.</li>
@@ -212,22 +213,25 @@
                 <div class="help-section">
                     <h4>🚚 Modo Pedido Conway</h4>
                     <ul>
-                        <li><strong>Cargar archivo:</strong> selecciona el Excel de pedido (filas
-                            <code>Ingrediente - ...</code> en columna A). Se calcula automáticamente
-                            <code>Necesidad = Cantidad total / Coeficiente</code>.</li>
-                        <li><strong>Avisos de coeficiente:</strong> si aparece un aviso superior o el botón naranja
-                            <span class="text-warning">⚠️ Sin coeficiente</span>, ese ingrediente no tiene coeficiente
-                            asignado (o vale <code>0</code>) y no puede calcularse. Pulsa ese botón o
-                            <strong>✏️ Editar</strong> para configurarlo.</li>
-                        <li><strong>Cálculo de pedido recomendado:</strong> introduce el <strong>Stock en
-                                almacén</strong> para ver el <strong>Resultado total</strong> exacto
-                            (<code>Necesidad - Stock</code>) y la recomendación automática:
-                            <span class="text-success">verde</span> si es <strong>&gt; 0</strong> (redondea siempre hacia
-                            arriba a la unidad entera: <em>Se recomienda pedir: X</em>),
-                            <span class="text-danger">rojo</span> si es <strong>&lt; 0</strong> (<em>No se recomienda
-                                hacer pedido</em>) y neutro si vale <strong>0</strong> o falta el stock.</li>
-                        <li><strong>Edición rápida:</strong> pulsa <strong>✏️ Editar</strong> en cualquier tarjeta para
-                            ajustar ingrediente, cantidad, coeficiente o stock al instante.</li>
+                        <li><strong>Lectura del Excel:</strong> selecciona el Excel de pedido (filas
+                            <code>Ingrediente - ...</code> en columna A y <code>Cantidad total</code> en columna F; la
+                            columna H se ignora por completo). Se extrae el código entre paréntesis para buscar su
+                            coeficiente en el catálogo (<strong>133 coeficientes</strong>) y calcular
+                            <code>Necesidad = Cantidad total / Coeficiente</code> redondeada a 2 decimales.</li>
+                        <li><strong>Avisos de coeficiente:</strong> si falta el coeficiente o vale <code>0</code>,
+                            aparecerá un banner superior y el botón naranja <span class="text-warning">⚠️ Sin
+                                coeficiente</span> en la cabecera de la tarjeta. Púlsalo (o pulsa
+                            <strong>✏️ Editar</strong>) para asignarlo.</li>
+                        <li><strong>Tarjetas y cálculo en tiempo real:</strong> introduce el <strong>Stock en
+                                almacén</strong> para ver al lado la caja <strong>Resultado total</strong>
+                            (<code>Necesidad - Stock</code>, redondeado a 2 decimales) y el botón dinámico de estado en
+                            la cabecera: <span class="text-success">Se recomienda pedir: X</span> si es <strong>&gt;
+                                0</strong> (redondeado hacia arriba a la unidad entera), <span class="text-danger">No se
+                                recomienda hacer pedido</span> si es <strong>&lt; 0</strong>, o estado neutro
+                            (<em>Pedido: 0</em> / <em>Pendiente</em>) si vale <strong>0</strong> o falta el stock.</li>
+                        <li><strong>Acciones de tarjeta:</strong> usa <strong>🧹 Limpiar</strong> para vaciar el stock
+                            introducido o <strong>✏️ Editar</strong> para ajustar ingrediente, cantidad, coeficiente o
+                            stock al instante.</li>
                     </ul>
                 </div>
 
@@ -236,9 +240,11 @@
                     <ul>
                         <li>Al tocar cualquier casilla numérica aparece la barra <strong>-10 -5 -1 +1 +5 +10</strong>
                             encima del pie para sumar o restar sin perder el foco.</li>
-                        <li>Pulsa el botón verde inferior para comprobar pendientes (en Inventario) y exportar el
-                            <code>.xlsx</code> final listo para compartir por WhatsApp, correo o guardarlo en tu
-                            dispositivo.</li>
+                        <li>Pulsa el botón verde inferior para exportar el <code>.xlsx</code> final listo para compartir
+                            o guardar: en Inventario revisa pendientes (<code>_COMPLETADO.xlsx</code>) y en Pedido
+                            Conway genera <code>_PEDIDO_CONWAY.xlsx</code> con la columna adicional
+                            <strong>Pedido recomendado</strong> (entero redondeado hacia arriba si es &gt; 0,
+                            <code>0</code> si es &le; 0, o vacía si falta coeficiente o stock).</li>
                     </ul>
                 </div>
             </div>
@@ -253,13 +259,13 @@
         <div class="modal modal-lg">
             <h3>✉️ Contacto, Fallos y Mejoras</h3>
             <p>
-                ¿Has encontrado algún error, tienes una sugerencia o han aparecido productos nuevos sin lugar asignado?
-                Puedes abrir una incidencia directamente en GitHub (no se requiere correo personal).
+                ¿Has encontrado algún error, quieres solicitar una mejora o han aparecido productos nuevos sin lugar
+                asignado? Puedes abrir una incidencia directamente en GitHub (no hace falta correo personal).
             </p>
             <p>
-                <strong>¿Cómo enviarlo?</strong> Una vez se abra la página de GitHub, únicamente hay que
-                <strong>poner un título</strong>, <strong>escribir lo que se solicita</strong> (o pegar las novedades
-                copiadas) y <strong>pulsar en el botón verde de confirmar</strong>.
+                <strong>¿Cómo enviarlo?</strong> Pulsa el enlace inferior para abrir GitHub, <strong>escribe un
+                    título</strong>, <strong>detalla lo que solicitas</strong> (o pega el resumen copiado si hay
+                novedades) y <strong>pulsa el botón verde de confirmar</strong>.
             </p>
 
             <div id="novedadesSection" class="novedades-box" style="display:none;">

@@ -1,3 +1,10 @@
+/**
+ * Controlador principal de GestInv 2.0.
+ * Coordina el estado global en localStorage, la pantalla de inicio, la gestión del tema,
+ * el modo Inventario Mensual (lectura, filtros, alta/edición, barra rápida y exportación)
+ * y los modales de ayuda y contacto/reporte de novedades.
+ */
+
 const STORAGE_KEY = "gestinv_state_v2";
 const LEGACY_STORAGE_KEY = "gestinv_inventario_v1";
 const THEME_KEY = "gestinv_theme_v1";
@@ -7,6 +14,10 @@ let pendingUploadMode = "inventory";
 let lastFocusedInput = null;
 let lastQuickTouchTime = 0;
 
+/**
+ * Crea una estructura de estado inicial vacía para alternar limpiamente entre modos.
+ * @returns {Object} Estado inicial por defecto.
+ */
 function createEmptyState() {
   return {
     mode: null, // 'inventory' | 'conway'
@@ -27,11 +38,15 @@ window.addEventListener("DOMContentLoaded", () => {
   setupEventListeners();
   loadFromStorage();
 
+  // El fallo de registro del Service Worker se ignora para no bloquear entornos locales sin HTTPS.
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 });
 
+/**
+ * Registra los listeners globales de filtros, modales, foco numérico y barra rápida.
+ */
 function setupEventListeners() {
   document
     .getElementById("fileInput")
@@ -46,7 +61,7 @@ function setupEventListeners() {
     .getElementById("locationFilter")
     .addEventListener("change", handleFilterChange);
 
-  // Seguimiento del último input numérico enfocado en el listado
+  // Guarda el último campo numérico enfocado para que la barra rápida sepa sobre qué input actuar.
   document.addEventListener("focusin", (e) => {
     if (e.target && e.target.matches("#appContent input[type='number']")) {
       lastFocusedInput = e.target;
@@ -54,7 +69,8 @@ function setupEventListeners() {
     }
   });
 
-  // Botones rápidos (-10, -5, -1, +1, +5, +10) sin perder foco
+  // Botones rápidos (-10, -5, -1, +1, +5, +10): usan preventDefault() para no robar el foco
+  // al input numérico ni cerrar el teclado móvil, y evitan el doble disparo touch + mouse.
   document.querySelectorAll(".quick-btn").forEach((btn) => {
     const delta = Number(btn.dataset.delta);
 
@@ -95,6 +111,10 @@ function setupEventListeners() {
 // ==========================================
 // 1. GESTIÓN DE TEMA (CLARO / OSCURO)
 // ==========================================
+
+/**
+ * Inicializa el tema visual aplicando la preferencia guardada o delegando en el sistema.
+ */
 function initTheme() {
   const saved = localStorage.getItem(THEME_KEY);
   if (saved === "light" || saved === "dark") {
@@ -105,6 +125,10 @@ function initTheme() {
   updateThemeButton();
 }
 
+/**
+ * Indica si el modo oscuro está activo por preferencia manual o del sistema operativo.
+ * @returns {boolean} true si se está mostrando el tema oscuro.
+ */
 function isDarkThemeActive() {
   const attr = document.documentElement.getAttribute("data-theme");
   if (attr === "dark") return true;
@@ -115,6 +139,9 @@ function isDarkThemeActive() {
   );
 }
 
+/**
+ * Sincroniza el icono del botón de tema y la etiqueta meta theme-color de la PWA.
+ */
 function updateThemeButton() {
   const isDark = isDarkThemeActive();
   const btn = document.getElementById("themeToggleBtn");
@@ -128,6 +155,9 @@ function updateThemeButton() {
   }
 }
 
+/**
+ * Alterna manualmente entre tema claro y oscuro y persiste la elección.
+ */
 function toggleTheme() {
   const next = isDarkThemeActive() ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
@@ -138,6 +168,11 @@ function toggleTheme() {
 // ==========================================
 // 2. PANTALLA DE INICIO Y SELECTOR DE MODO
 // ==========================================
+
+/**
+ * Comprueba si existe una sesión cargada con datos en Inventario o en Conway.
+ * @returns {boolean} true si hay productos o artículos Conway en memoria.
+ */
 function hasActiveSession() {
   return (
     (state.mode === "inventory" && state.products.length > 0) ||
@@ -145,6 +180,9 @@ function hasActiveSession() {
   );
 }
 
+/**
+ * Renderiza la pantalla de inicio con el selector de modo y acceso directo a la sesión activa.
+ */
 function showHomeScreen() {
   lastFocusedInput = null;
   updateQuickBarVisibility();
@@ -201,25 +239,36 @@ function showHomeScreen() {
       <section class="home-steps">
         <h3>Pasos rápidos de uso</h3>
         <ol>
-          <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong> (tu progreso se guarda automáticamente en el dispositivo).</li>
+          <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong> (usa el catálogo integrado de 198 ubicaciones y 133 coeficientes, y guarda tu progreso automáticamente en el dispositivo).</li>
           <li><strong>Inventario Mensual:</strong> filtra por familia o lugar, rellena todos los formatos de cada producto para pasarlo a verde y usa <strong>➕ Añadir</strong> o <strong>✏️ Editar</strong> si necesitas corregir datos.</li>
-          <li><strong>Pedido Conway:</strong> introduce el stock en almacén para calcular el resultado total y el pedido recomendado. Si un artículo muestra <strong>⚠️ Sin coeficiente</strong>, pulsa en el aviso o en <strong>✏️ Editar</strong> para asignarlo.</li>
-          <li>Usa el buscador, la barra rápida <strong>-10 / +10</strong> y el botón verde inferior para exportar el Excel final. Tienes más detalles en <strong>❓</strong> y reporte de mejoras en <strong>✉️</strong>.</li>
+          <li><strong>Pedido Conway:</strong> calcula la necesidad desde la columna F ignorando la columna H. Introduce el <strong>Stock en almacén</strong> para ver el <strong>Resultado total</strong> (a 2 decimales) y el botón dinámico de estado (<em>Se recomienda pedir: X</em> o <em>No se recomienda hacer pedido</em>); usa <strong>🧹 Limpiar</strong>, <strong>✏️ Editar</strong> o pulsa <strong>⚠️ Sin coeficiente</strong> si falta alguno.</li>
+          <li>Usa el buscador, la barra rápida <strong>-10 / +10</strong> y el botón verde inferior para exportar (Conway añade la columna <strong>Pedido recomendado</strong>). Tienes la guía completa en <strong>❓</strong> y reporte de fallos o mejoras en <strong>✉️</strong> (abre el enlace de GitHub, escribe un título, detalla tu petición y pulsa el botón verde de confirmar).</li>
         </ol>
       </section>
     </div>
   `;
 }
 
+/**
+ * Vuelve a la pantalla de inicio sin borrar la sesión guardada.
+ */
 function goToHomeScreen() {
   showHomeScreen();
 }
 
+/**
+ * Abre el selector de archivos del sistema recordando el modo elegido ("inventory" o "conway").
+ * @param {"inventory"|"conway"} mode Modo de trabajo que procesará el archivo.
+ */
 function triggerFileSelect(mode) {
   pendingUploadMode = mode;
   document.getElementById("fileInput").click();
 }
 
+/**
+ * Lee el archivo .xlsx seleccionado en memoria y lo delega al parser del modo activo.
+ * @param {Event} e Evento change del input file.
+ */
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -234,12 +283,20 @@ function handleFileUpload(e) {
     }
   };
   reader.readAsArrayBuffer(file);
+  // Se limpia el valor para permitir recargar exactamente el mismo archivo si el usuario lo desea.
   e.target.value = "";
 }
 
 // ==========================================
 // 3. LECTURA Y UI DE INVENTARIO
 // ==========================================
+
+/**
+ * Localiza dinámicamente la columna de ubicación en la cabecera del Excel
+ * tolerando variaciones de nombre ("Localización", "Ubicación", "Lugar") y tildes.
+ * @param {Array} headerRow Primera fila de la hoja de inventario.
+ * @returns {number} Índice de columna detectado (4 por defecto si no coincide ninguno).
+ */
 function detectLocationColIndex(headerRow) {
   if (!Array.isArray(headerRow)) return 4;
   for (let c = 0; c < Math.min(6, headerRow.length); c++) {
@@ -255,6 +312,12 @@ function detectLocationColIndex(headerRow) {
   return 4;
 }
 
+/**
+ * Parsea un libro Excel de Inventario Mensual, asigna ubicaciones desde el Excel o catalog.js
+ * y guarda una copia Base64 del libro original para respetar columnas y hojas intactas al exportar.
+ * @param {ArrayBuffer} arrayBuffer Contenido binario del archivo .xlsx.
+ * @param {string} fileName Nombre del archivo cargado.
+ */
 function parseInventoryWorkbook(arrayBuffer, fileName) {
   const base64 = arrayBufferToBase64(arrayBuffer);
   const workbook = XLSX.read(arrayBuffer, { type: "array" });
@@ -308,7 +371,7 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
       }
     }
 
-    // Detectar dinámicamente parejas Cantidad (col 6, 8, 10...) + Unidad (col 7, 9, 11...)
+    // Detecta dinámicamente parejas Cantidad (col 6, 8, 10...) + Unidad (col 7, 9, 11...).
     const formats = [];
     let maxOriginalFormatCol = 6;
     for (let c = 6; c < row.length; c += 2) {
@@ -362,6 +425,9 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
   initUI();
 }
 
+/**
+ * Configura la cabecera, los filtros y el listado según el modo activo en state.
+ */
 function initUI() {
   if (!hasActiveSession()) {
     showHomeScreen();
@@ -419,6 +485,10 @@ function initUI() {
   }
 }
 
+/**
+ * Rellena dinámicamente los desplegables de Familia y Lugar a partir de los productos cargados.
+ * Separa ubicaciones compuestas (" / ") para permitir filtrar por cada zona de forma individual.
+ */
 function populateInventoryFilters() {
   const familySelect = document.getElementById("familyFilter");
   const prevFamily = familySelect.value;
@@ -473,6 +543,9 @@ function populateInventoryFilters() {
   if (sortedLocations.includes(prevLoc)) locationSelect.value = prevLoc;
 }
 
+/**
+ * Re-renderiza el listado activo cuando cambia la búsqueda o algún selector de filtro.
+ */
 function handleFilterChange() {
   if (state.mode === "conway") {
     renderConwayProducts();
@@ -481,7 +554,13 @@ function handleFilterChange() {
   }
 }
 
-// Estado de cada producto: pending | partial | completed
+/**
+ * Calcula el estado real de conteo de un producto de inventario.
+ * Un producto solo pasa a "completed" si todas sus casillas de formato tienen número válido;
+ * si tiene alguna rellena y otra vacía queda en "partial" para seguir visible en Pendientes.
+ * @param {Object} product Producto de state.products.
+ * @returns {"pending"|"partial"|"completed"} Estado del producto.
+ */
 function getProductStatus(product) {
   if (!product.formats || !product.formats.length) return "completed";
   const filledCount = product.formats.filter(
@@ -492,6 +571,9 @@ function getProductStatus(product) {
   return "completed";
 }
 
+/**
+ * Actualiza los contadores de las pestañas Todos / Pendientes / Contados en Inventario.
+ */
 function updateCounters() {
   let pending = 0;
   let done = 0;
@@ -505,6 +587,10 @@ function updateCounters() {
   document.getElementById("countDone").textContent = done;
 }
 
+/**
+ * Cambia la pestaña de estado activa ("all", "pending" o "done") y actualiza la vista.
+ * @param {"all"|"pending"|"done"} filter Filtro de pestaña seleccionado.
+ */
 function setStatusFilter(filter) {
   state.statusFilter = filter;
   document.querySelectorAll(".tab").forEach((t) => {
@@ -517,6 +603,13 @@ function setStatusFilter(filter) {
   }
 }
 
+/**
+ * Devuelve el texto y la clase CSS del badge de progreso para una tarjeta de inventario.
+ * @param {"pending"|"partial"|"completed"} status Estado del producto.
+ * @param {number} filledFormats Formatos ya rellenados.
+ * @param {number} totalFormats Total de formatos del producto.
+ * @returns {{text: string, cls: string}} Etiqueta y clases CSS.
+ */
 function getBadgeInfo(status, filledFormats, totalFormats) {
   if (status === "completed") {
     return {
@@ -536,6 +629,9 @@ function getBadgeInfo(status, filledFormats, totalFormats) {
   };
 }
 
+/**
+ * Renderiza el listado filtrado de tarjetas de Inventario Mensual.
+ */
 function renderProducts() {
   const container = document.getElementById("appContent");
   const query = document
@@ -635,6 +731,10 @@ function renderProducts() {
   updateQuickBarVisibility();
 }
 
+/**
+ * Abre o cierra el acordeón de una tarjeta de producto de inventario.
+ * @param {string} id Identificador del producto.
+ */
 function toggleCard(id) {
   state.openProductId = state.openProductId === id ? null : id;
   if (state.openProductId === null) {
@@ -643,6 +743,15 @@ function toggleCard(id) {
   renderProducts();
 }
 
+/**
+ * Actualiza el valor de un formato del producto y persiste el progreso.
+ * Con silent = true (durante oninput) actualiza solo la clase y badge de la tarjeta
+ * para evitar reconstruir el DOM y perder el foco mientras el usuario teclea.
+ * @param {string} prodId Identificador del producto.
+ * @param {number} formatIdx Índice del formato dentro de prod.formats.
+ * @param {string|number|null} rawVal Valor introducido.
+ * @param {boolean} [silent=false] Si es true, evita el re-renderizado completo.
+ */
 function updateValue(prodId, formatIdx, rawVal, silent = false) {
   const prod = state.products.find((p) => p.id === prodId);
   if (!prod || !prod.formats[formatIdx]) return;
@@ -675,6 +784,10 @@ function updateValue(prodId, formatIdx, rawVal, silent = false) {
   }
 }
 
+/**
+ * Rellena con 0 únicamente las casillas vacías de un producto sin sobrescribir las ya contadas.
+ * @param {string} prodId Identificador del producto.
+ */
 function setAllZero(prodId) {
   const prod = state.products.find((p) => p.id === prodId);
   if (!prod) return;
@@ -686,6 +799,10 @@ function setAllZero(prodId) {
   renderProducts();
 }
 
+/**
+ * Vacía todas las cantidades introducidas de un producto de inventario.
+ * @param {string} prodId Identificador del producto.
+ */
 function clearProduct(prodId) {
   const prod = state.products.find((p) => p.id === prodId);
   if (!prod) return;
@@ -698,6 +815,10 @@ function clearProduct(prodId) {
 // ==========================================
 // 4. BARRA FLOTANTE RÁPIDA (-10..-1 / +1..+10)
 // ==========================================
+
+/**
+ * Muestra u oculta la barra rápida según exista una sesión activa y un input numérico válido en el DOM.
+ */
 function updateQuickBarVisibility() {
   const quickBar = document.getElementById("quickBar");
   if (!quickBar) return;
@@ -708,6 +829,11 @@ function updateQuickBarVisibility() {
   quickBar.classList.toggle("show", Boolean(shouldShow));
 }
 
+/**
+ * Suma o resta un incremento sobre el último input numérico enfocado, limitando el mínimo a 0.
+ * Redondea a 4 decimales para evitar errores de coma flotante al ajustar cantidades decimales.
+ * @param {number} delta Variación a aplicar (ej. -10, +5).
+ */
 function applyQuickDelta(delta) {
   if (!lastFocusedInput || !document.body.contains(lastFocusedInput)) {
     updateQuickBarVisibility();
@@ -733,6 +859,11 @@ function applyQuickDelta(delta) {
 // ==========================================
 // 5. AÑADIR Y EDITAR PRODUCTOS DE INVENTARIO
 // ==========================================
+
+/**
+ * Dibuja los chips de zonas estándar marcando las que coinciden con la ubicación actual.
+ * @param {string} currentLocationStr Cadena de ubicaciones actual del formulario.
+ */
 function renderLocationChips(currentLocationStr) {
   const container = document.getElementById("locationChips");
   const activeTokens = parseLocationTokens(currentLocationStr).map((t) =>
@@ -745,6 +876,10 @@ function renderLocationChips(currentLocationStr) {
   }).join("");
 }
 
+/**
+ * Activa o desactiva una zona estándar en el campo de ubicación manteniendo el separador " / ".
+ * @param {string} locName Nombre de la zona pulsada.
+ */
 function toggleLocationChip(locName) {
   const input = document.getElementById("prodFormLocation");
   let tokens = parseLocationTokens(input.value).filter(
@@ -762,6 +897,11 @@ function toggleLocationChip(locName) {
   renderLocationChips(input.value);
 }
 
+/**
+ * Añade una fila editable de formato (unidad + cantidad opcional) en el modal de producto.
+ * @param {string} [unit=""] Nombre de la unidad (ej. "Unidad", "Caja").
+ * @param {string|number} [value=""] Cantidad inicial si existe.
+ */
 function addFormatRow(unit = "", value = "") {
   const list = document.getElementById("formatsList");
   const row = document.createElement("div");
@@ -774,6 +914,10 @@ function addFormatRow(unit = "", value = "") {
   list.appendChild(row);
 }
 
+/**
+ * Elimina una fila de formato asegurando que siempre quede al menos una en el producto.
+ * @param {HTMLButtonElement} btn Botón de borrado dentro de la fila.
+ */
 function removeFormatRow(btn) {
   const list = document.getElementById("formatsList");
   if (list.children.length <= 1) {
@@ -783,6 +927,9 @@ function removeFormatRow(btn) {
   btn.closest(".format-row").remove();
 }
 
+/**
+ * Prepara y abre el modal para dar de alta un producto no listado en el Excel original.
+ */
 function openAddProductModal() {
   document.getElementById("productModalTitle").textContent =
     "➕ Añadir producto no listado";
@@ -806,6 +953,10 @@ function openAddProductModal() {
   document.getElementById("productModal").classList.add("show");
 }
 
+/**
+ * Prepara y abre el modal con los datos actuales de un producto para editarlo.
+ * @param {string} prodId Identificador del producto.
+ */
 function openEditProductModal(prodId) {
   const prod = state.products.find((p) => p.id === prodId);
   if (!prod) return;
@@ -842,10 +993,22 @@ function openEditProductModal(prodId) {
   document.getElementById("productModal").classList.add("show");
 }
 
+/**
+ * Cierra el modal de alta/edición de productos de inventario.
+ */
 function closeProductModal() {
   document.getElementById("productModal").classList.remove("show");
 }
 
+/**
+ * Registra altas o cambios de ubicación realizados en la sesión para poder copiarlos
+ * y reportarlos fácilmente al catálogo central mediante GitHub Issues.
+ * @param {string} code Código del artículo.
+ * @param {string} name Nombre del producto.
+ * @param {string} oldLoc Ubicación anterior (o "Nuevo producto").
+ * @param {string} newLoc Ubicación nueva asignada.
+ * @param {boolean} isAdded Indica si el producto fue añadido manualmente.
+ */
 function recordLocationChange(code, name, oldLoc, newLoc, isAdded) {
   if (!state.locationChanges) state.locationChanges = [];
   const idx = state.locationChanges.findIndex(
@@ -859,6 +1022,10 @@ function recordLocationChange(code, name, oldLoc, newLoc, isAdded) {
   }
 }
 
+/**
+ * Valida y guarda un producto nuevo o editado desde el formulario modal de Inventario.
+ * @param {SubmitEvent} e Evento submit del formulario.
+ */
 function saveProductForm(e) {
   e.preventDefault();
   const mode = document.getElementById("prodFormMode").value;
@@ -954,6 +1121,10 @@ function saveProductForm(e) {
 // ==========================================
 // 6. VALIDACIÓN Y EXPORTACIÓN EXCEL
 // ==========================================
+
+/**
+ * Enruta la acción del botón verde inferior según el modo activo.
+ */
 function handleFooterExport() {
   if (state.mode === "conway") {
     exportConwayExcel();
@@ -962,6 +1133,10 @@ function handleFooterExport() {
   }
 }
 
+/**
+ * Comprueba si quedan celdas vacías en el inventario antes de exportar;
+ * si no falta ninguna exporta directamente, y si hay huecos muestra el modal de confirmación.
+ */
 function checkBeforeExport() {
   let untouchedProducts = 0;
   let partialProducts = 0;
@@ -989,10 +1164,16 @@ function checkBeforeExport() {
   document.getElementById("exportModal").classList.add("show");
 }
 
+/**
+ * Cierra el modal de revisión previo a la exportación de inventario.
+ */
 function closeModal() {
   document.getElementById("exportModal").classList.remove("show");
 }
 
+/**
+ * Limpia filtros y lleva al usuario directamente a la pestaña de productos pendientes.
+ */
 function goToPending() {
   closeModal();
   document.getElementById("searchInput").value = "";
@@ -1001,6 +1182,13 @@ function goToPending() {
   setStatusFilter("pending");
 }
 
+/**
+ * Reconstruye el libro Excel original desde Base64 y escribe las cantidades contadas,
+ * ubicaciones modificadas y productos nuevos para generar el archivo _COMPLETADO.xlsx.
+ * Se parte del libro original para conservar hojas secundarias, cabeceras y columnas ajenas al conteo.
+ * @param {boolean} fillZeros Si es true, rellena con 0 las celdas de cantidad vacías.
+ * @returns {Promise<void>}
+ */
 async function exportExcel(fillZeros) {
   closeModal();
 
@@ -1057,6 +1245,8 @@ async function exportExcel(fillZeros) {
       if (locCol > range.e.c) range.e.c = locCol;
     }
 
+    // Si se editaron los formatos de un producto existente, limpia las columnas previas
+    // para evitar que queden restos de formatos antiguos si se redujo su número.
     if (p.isEdited && !p.isAdded) {
       const maxClearCol = Math.max(
         p.maxOriginalFormatCol || 6,
@@ -1098,6 +1288,13 @@ async function exportExcel(fillZeros) {
   await shareOrDownloadWorkbook(workbook, outFileName);
 }
 
+/**
+ * Comparte el libro Excel mediante Web Share API si el dispositivo lo soporta (ej. móvil/WhatsApp)
+ * o realiza una descarga directa como respaldo en navegadores de escritorio.
+ * @param {Object} workbook Libro SheetJS listo para escribir.
+ * @param {string} outFileName Nombre del archivo .xlsx de salida.
+ * @returns {Promise<void>}
+ */
 async function shareOrDownloadWorkbook(workbook, outFileName) {
   const wbout = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
   const blob = new Blob([wbout], {
@@ -1113,6 +1310,7 @@ async function shareOrDownloadWorkbook(workbook, outFileName) {
       });
       return;
     } catch (err) {
+      // Si el usuario cancela el diálogo nativo de compartir, no se fuerza descarga duplicada.
       if (err.name === "AbortError") return;
     }
   }
@@ -1123,14 +1321,26 @@ async function shareOrDownloadWorkbook(workbook, outFileName) {
 // ==========================================
 // 7. MODALES DE AYUDA Y CONTACTO / NOVEDADES
 // ==========================================
+
+/**
+ * Abre el modal de ayuda rápida.
+ */
 function openHelpModal() {
   document.getElementById("helpModal").classList.add("show");
 }
 
+/**
+ * Cierra el modal de ayuda rápida.
+ */
 function closeHelpModal() {
   document.getElementById("helpModal").classList.remove("show");
 }
 
+/**
+ * Genera un resumen textual con artículos sin lugar asignado y cambios de ubicación de la sesión
+ * para pegarlo cómodamente en una solicitud de GitHub Issues.
+ * @returns {string} Texto formateado o cadena vacía si no hay novedades.
+ */
 function buildNovedadesSummary() {
   const lines = [];
   if (state.mode === "inventory" && state.products.length) {
@@ -1157,6 +1367,9 @@ function buildNovedadesSummary() {
   return lines.join("\n");
 }
 
+/**
+ * Abre el modal de contacto/mejoras precargando las novedades de ubicación si existen.
+ */
 function openContactModal() {
   const summary = buildNovedadesSummary();
   const section = document.getElementById("novedadesSection");
@@ -1175,10 +1388,17 @@ function openContactModal() {
   document.getElementById("contactModal").classList.add("show");
 }
 
+/**
+ * Cierra el modal de contacto/mejoras.
+ */
 function closeContactModal() {
   document.getElementById("contactModal").classList.remove("show");
 }
 
+/**
+ * Copia al portapapeles el resumen de novedades con respaldo para navegadores sin Clipboard API.
+ * @returns {Promise<void>}
+ */
 async function copyNovedades() {
   const textarea = document.getElementById("novedadesText");
   const feedback = document.getElementById("copyFeedback");
@@ -1203,6 +1423,10 @@ async function copyNovedades() {
 // ==========================================
 // 8. PERSISTENCIA Y UTILIDADES
 // ==========================================
+
+/**
+ * Persiste el estado actual en localStorage para sobrevivir cierres accidentales o falta de red.
+ */
 function saveToStorage() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1211,6 +1435,11 @@ function saveToStorage() {
   }
 }
 
+/**
+ * Recupera la sesión guardada al iniciar la app.
+ * Si detecta datos de la versión anterior (gestinv_inventario_v1), los migra al formato v2
+ * enriqueciendo ubicaciones desde catalog.js para no perder conteos en curso.
+ */
 function loadFromStorage() {
   let raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) {
@@ -1266,6 +1495,9 @@ function loadFromStorage() {
   }
 }
 
+/**
+ * Borra la sesión activa de localStorage previa confirmación y vuelve a la pantalla de inicio.
+ */
 function resetInventory() {
   const msg =
     state.mode === "conway"
@@ -1277,6 +1509,11 @@ function resetInventory() {
   showHomeScreen();
 }
 
+/**
+ * Codifica un ArrayBuffer a Base64 para poder almacenarlo como cadena en localStorage.
+ * @param {ArrayBuffer} buffer Datos binarios del libro Excel.
+ * @returns {string} Cadena Base64.
+ */
 function arrayBufferToBase64(buffer) {
   let binary = "";
   const bytes = new Uint8Array(buffer);
@@ -1286,6 +1523,11 @@ function arrayBufferToBase64(buffer) {
   return window.btoa(binary);
 }
 
+/**
+ * Decodifica una cadena Base64 a ArrayBuffer para reconstruir el libro Excel al exportar.
+ * @param {string} base64 Cadena Base64 almacenada.
+ * @returns {ArrayBuffer} Buffer binario.
+ */
 function base64ToArrayBuffer(base64) {
   const binary = window.atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -1295,6 +1537,11 @@ function base64ToArrayBuffer(base64) {
   return bytes.buffer;
 }
 
+/**
+ * Escapa caracteres especiales HTML para evitar inyección al insertar textos de Excel en plantillas.
+ * @param {string} str Cadena sin escapar.
+ * @returns {string} Cadena segura para HTML.
+ */
 function escapeHtml(str) {
   return String(str).replace(
     /[&<>"']/g,
