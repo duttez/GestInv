@@ -433,17 +433,24 @@ async function exportConwayExcel() {
     "Coeficiente",
     "Stock en almacén",
     "Resultado total (Pedido)",
+    "Pedido recomendado",
   ];
 
   const aoa = [header];
   state.conwayItems.forEach((item) => {
     const calc = computeConwayItem(item);
+    let pedidoRecomendado = "";
+    if (calc.hasValidCoef && calc.hasStock && calc.resultadoTotal !== null) {
+      pedidoRecomendado =
+        calc.resultadoTotal > 0 ? Math.ceil(calc.resultadoTotal) : 0;
+    }
     aoa.push([
       item.ingredient,
       item.cantidadTotal,
       item.coeficiente,
       item.stockAlmacen !== null ? item.stockAlmacen : "",
       calc.resultadoTotal !== null ? calc.resultadoTotal : "",
+      pedidoRecomendado,
     ]);
   });
 
@@ -455,6 +462,7 @@ async function exportConwayExcel() {
     { wch: 18 },
     { wch: 18 },
     { wch: 24 },
+    { wch: 20 },
   ];
   XLSX.utils.book_append_sheet(workbook, worksheet, "Pedido Conway");
 
