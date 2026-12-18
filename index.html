@@ -270,7 +270,7 @@
 
             <div id="novedadesSection" class="novedades-box" style="display:none;">
                 <div class="novedades-header">
-                    <strong>📍 Productos sin asignar / cambios de lugar en esta sesión</strong>
+                    <strong id="novedadesTitle">📍 Productos sin asignar / cambios de lugar en esta sesión</strong>
                     <button type="button" class="btn btn-primary btn-sm" id="copyNovedadesBtn"
                         onclick="copyNovedades()">📋 Copiar novedades</button>
                 </div>
@@ -285,6 +285,8 @@
             </div>
         </div>
     </div>
+
+    <div id="toastNotification" class="toast-notification" role="status" aria-live="polite"></div>
 
     <script src="catalog.js"></script>
     <script src="conway.js"></script>

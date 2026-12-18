@@ -1363,19 +1363,32 @@ function buildNovedadesSummary() {
         );
       });
     }
+  } else if (
+    state.mode === "conway" &&
+    typeof buildConwayMissingSummary === "function"
+  ) {
+    return buildConwayMissingSummary();
   }
   return lines.join("\n");
 }
 
 /**
- * Abre el modal de contacto/mejoras precargando las novedades de ubicación si existen.
+ * Abre el modal de contacto/mejoras precargando las novedades de ubicación o artículos Conway sin coeficiente.
  */
-function openContactModal() {
+async function openContactModal() {
   const summary = buildNovedadesSummary();
   const section = document.getElementById("novedadesSection");
+  const titleEl = document.getElementById("novedadesTitle");
   const textarea = document.getElementById("novedadesText");
   const feedback = document.getElementById("copyFeedback");
   feedback.textContent = "";
+
+  if (titleEl) {
+    titleEl.textContent =
+      state.mode === "conway"
+        ? "⚠️ Productos sin coeficiente asignado"
+        : "📍 Productos sin asignar / cambios de lugar en esta sesión";
+  }
 
   if (summary) {
     section.style.display = "block";
@@ -1386,6 +1399,10 @@ function openContactModal() {
   }
 
   document.getElementById("contactModal").classList.add("show");
+
+  if (state.mode === "conway" && summary) {
+    await copyNovedades();
+  }
 }
 
 /**
@@ -1405,6 +1422,11 @@ async function copyNovedades() {
   const text = textarea.value;
   if (!text) return;
 
+  const successMsg =
+    state.mode === "conway"
+      ? "✅ Productos sin coeficiente copiados al portapapeles para pegarlos en la solicitud de cambios en GitHub."
+      : "✅ Novedades copiadas al portapapeles.";
+
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -1412,11 +1434,12 @@ async function copyNovedades() {
       textarea.select();
       document.execCommand("copy");
     }
-    feedback.textContent = "✅ Novedades copiadas al portapapeles.";
+    feedback.textContent = successMsg;
   } catch (err) {
     textarea.select();
     document.execCommand("copy");
-    feedback.textContent = "✅ Texto seleccionado/copiado.";
+    feedback.textContent =
+      state.mode === "conway" ? successMsg : "✅ Texto seleccionado/copiado.";
   }
 }
 

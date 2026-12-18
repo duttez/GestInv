@@ -587,6 +587,60 @@ main {
   margin-bottom: 10px;
   font-size: 0.82rem;
   line-height: 1.4;
+  cursor: pointer;
+}
+
+.conway-warning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.conway-warning-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.conway-warning-feedback {
+  display: none;
+  margin-top: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.conway-warning-feedback.visible {
+  display: block;
+}
+
+.toast-notification {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%) translateY(16px);
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--success);
+  border-left: 5px solid var(--success);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  max-width: min(92vw, 480px);
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.toast-notification.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .conway-missing-help {

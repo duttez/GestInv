@@ -267,6 +267,134 @@ function updateConwayCounters() {
   document.getElementById("countDone").textContent = done;
 }
 
+let conwayToastTimer = null;
+
+/**
+ * Obtiene la lista de artículos Conway que no tienen coeficiente válido asignado.
+ * @returns {Array<Object>} Artículos con missingCoefficient === true o coeficiente === 0.
+ */
+function getConwayMissingCoefficientItems() {
+  if (!state || !Array.isArray(state.conwayItems)) return [];
+  return state.conwayItems.filter(
+    (item) =>
+      item.missingCoefficient === true ||
+      Number(item.coeficiente) === 0 ||
+      !computeConwayItem(item).hasValidCoef,
+  );
+}
+
+/**
+ * Formatea un artículo Conway mostrando el nombre del ingrediente y su código entre paréntesis.
+ * Evita duplicar el código si el nombre ya termina con "(código)".
+ * @param {Object} item Elemento de state.conwayItems.
+ * @returns {string} Etiqueta legible del ingrediente con su código entre paréntesis.
+ */
+function formatConwayMissingItemLabel(item) {
+  const name = String(item.ingredient || "").trim();
+  const code = String(item.code || "").trim();
+  if (code) {
+    const suffix = `(${code})`;
+    return name.endsWith(suffix) ? name : `${name} ${suffix}`;
+  }
+  return /\([^)]+\)\s*$/.test(name) ? name : `${name} (S/C)`;
+}
+
+/**
+ * Genera el resumen textual de artículos sin coeficiente para pegarlo en GitHub Issues.
+ * @returns {string} Lista formateada o cadena vacía si no faltan coeficientes.
+ */
+function buildConwayMissingSummary() {
+  const missingItems = getConwayMissingCoefficientItems();
+  if (!missingItems.length) return "";
+
+  const lines = ["Productos sin coeficiente asignado:"];
+  missingItems.forEach((item) => {
+    lines.push(`- ${formatConwayMissingItemLabel(item)}`);
+  });
+  return lines.join("\n");
+}
+
+/**
+ * Copia un texto al portapapeles usando Clipboard API con respaldo mediante textarea temporal.
+ * @param {string} text Texto a copiar.
+ * @returns {Promise<boolean>} true si se pudo copiar.
+ */
+async function copyTextToClipboard(text) {
+  if (!text) return false;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (err) {
+      // Continúa con el respaldo clásico si el navegador restringe Clipboard API.
+    }
+  }
+
+  const tempTextarea = document.createElement("textarea");
+  tempTextarea.value = text;
+  tempTextarea.setAttribute("readonly", "");
+  tempTextarea.style.position = "fixed";
+  tempTextarea.style.top = "-9999px";
+  tempTextarea.style.left = "-9999px";
+  document.body.appendChild(tempTextarea);
+  tempTextarea.focus();
+  tempTextarea.select();
+  tempTextarea.setSelectionRange(0, tempTextarea.value.length);
+
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch (err) {
+    copied = false;
+  }
+  document.body.removeChild(tempTextarea);
+  return copied;
+}
+
+/**
+ * Muestra confirmación visual en el banner y mediante aviso flotante tras copiar los artículos sin coeficiente.
+ * @param {number} count Número de productos sin coeficiente copiados.
+ * @param {boolean} copiedOk Indica si el copiado al portapapeles tuvo éxito.
+ */
+function showConwayCopyConfirmation(count, copiedOk) {
+  const unitLabel = count === 1 ? "producto" : "productos";
+  const message = copiedOk
+    ? `✅ Copiados ${count} ${unitLabel} sin coeficiente al portapapeles para pegarlos en la solicitud de cambios en GitHub.`
+    : `⚠️ No se pudo copiar automáticamente. Usa el botón ✉️ para copiar los ${count} ${unitLabel} manualmente.`;
+
+  const bannerFeedback = document.getElementById("conwayBannerFeedback");
+  if (bannerFeedback) {
+    bannerFeedback.textContent = message;
+    bannerFeedback.classList.add("visible");
+  }
+
+  const toast = document.getElementById("toastNotification");
+  if (toast) {
+    toast.textContent = message;
+    toast.classList.add("show");
+    if (conwayToastTimer) clearTimeout(conwayToastTimer);
+    conwayToastTimer = setTimeout(() => {
+      toast.classList.remove("show");
+    }, 4500);
+  }
+}
+
+/**
+ * Recopila los artículos actuales sin coeficiente, los copia al portapapeles
+ * y muestra confirmación visual para facilitar la solicitud de cambios en GitHub.
+ * @returns {Promise<boolean>} true si se copiaron datos al portapapeles.
+ */
+async function copyConwayMissingItems() {
+  const missingItems = getConwayMissingCoefficientItems();
+  if (!missingItems.length) return false;
+
+  const summary = buildConwayMissingSummary();
+  const copiedOk = await copyTextToClipboard(summary);
+  showConwayCopyConfirmation(missingItems.length, copiedOk);
+  return copiedOk;
+}
+
 /**
  * Renderiza el listado de tarjetas Conway aplicando búsqueda y filtro de estado,
  * e incluye un banner superior cuando existen artículos sin coeficiente o con valor 0.
@@ -290,14 +418,19 @@ function renderConwayProducts() {
     return true;
   });
 
-  const missingCount = state.conwayItems.filter(
-    (item) => !computeConwayItem(item).hasValidCoef || item.missingCoefficient,
-  ).length;
+  const missingCount = getConwayMissingCoefficientItems().length;
 
   const bannerHtml =
     missingCount > 0
-      ? `<div class="conway-warning-banner" role="status">
-          ⚠️ Hay <strong>${missingCount}</strong> ${missingCount === 1 ? "artículo" : "artículos"} sin coeficiente asignado. Pulsa <strong>Editar</strong> en cada uno para configurarlo.
+      ? `<div class="conway-warning-banner" role="status" onclick="copyConwayMissingItems()" title="Pulsa para copiar los productos sin coeficiente y solicitar cambios en GitHub">
+          <div>
+            ⚠️ Hay <strong>${missingCount}</strong> ${missingCount === 1 ? "artículo" : "artículos"} sin coeficiente asignado. Pulsa <strong>Editar</strong> en cada uno para configurarlo.
+          </div>
+          <div class="conway-warning-actions">
+            <span class="conway-warning-hint">📋 Pulsa para copiar la lista y pegarla en GitHub</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openContactModal();">✉️ Solicitar cambios</button>
+          </div>
+          <div class="conway-warning-feedback" id="conwayBannerFeedback" aria-live="polite"></div>
         </div>`
       : "";
 
