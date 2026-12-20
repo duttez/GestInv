@@ -308,62 +308,63 @@
     <!-- Modal Ayuda -->
     <div class="modal-backdrop" id="helpModal">
         <div class="modal modal-lg">
-            <h3>❓ Guía rápida de GestInv</h3>
+            <h3>❓ Guía rápida de uso</h3>
             <div class="help-content">
                 <div class="help-section">
-                    <h4>📦 Modo Inventario Mensual</h4>
+                    <h4>👥 Trabajar en equipo (o sin conexión)</h4>
                     <ul>
-                        <li><strong>Cargar archivo:</strong> selecciona el Excel mensual (<code>.xlsx</code>). Todo se
-                            procesa localmente sin conexión y tu progreso se guarda automáticamente en el dispositivo.</li>
-                        <li><strong>Estados del conteo:</strong> un producto pasa a <span class="text-success">Contado
-                                (verde)</span> solo cuando <strong>todas</strong> sus casillas tienen número. Si falta
-                            alguna, queda como <span class="text-warning">Parcial (naranja)</span> y sigue apareciendo
-                            en <strong>Pendientes</strong> junto a los productos sin tocar.</li>
-                        <li><strong>Filtro por Lugar:</strong> el catálogo integrado incluye <strong>198 ubicaciones
-                                predefinidas</strong>; los artículos nuevos sin ubicación conocida se marcan como
-                            <strong>Sin asignar</strong>. Usa el selector para filtrar por zona (ej. <em>Barra</em>
-                            incluye productos en <em>Secos / Barra</em>).</li>
-                        <li><strong>Añadir y editar:</strong> pulsa <strong>➕ Añadir</strong> en la cabecera para
-                            productos no listados o <strong>✏️ Editar</strong> dentro de cada ficha para corregir su
-                            ubicación, datos o formatos.</li>
+                        <li><strong>Iniciar sesión:</strong> pulsa el botón de arriba a la derecha e introduce el correo
+                            y la contraseña del equipo. Cuando aparezca en verde (<strong>Sincronizado</strong>), todos
+                            veréis los mismos números al momento.</li>
+                        <li><strong>Sin internet:</strong> si no tienes conexión o prefieres trabajar por tu cuenta,
+                            elige <strong>Usar solo en local</strong>. Si se corta la cobertura dentro de una cámara,
+                            sigue contando: todo se guarda y se envía al volver la señal.</li>
+                        <li><strong>Un solo Excel por módulo:</strong> una sola persona carga el Excel de Inventario o
+                            de Conway; el resto pulsa <strong>Unirse a la sesión activa</strong>. Inventario Mensual y
+                            Pedido Conway se pueden hacer a la vez por distintos compañeros.</li>
+                        <li><strong>Cambiar de mes:</strong> cuando todos hayáis terminado y exportado, pulsa
+                            <strong>Finalizar sesión compartida</strong> para cerrarla en todos los móviles y poder
+                            subir un archivo nuevo.</li>
                     </ul>
                 </div>
 
                 <div class="help-section">
-                    <h4>🚚 Modo Pedido Conway</h4>
+                    <h4>📦 Inventario Mensual</h4>
                     <ul>
-                        <li><strong>Lectura del Excel:</strong> selecciona el Excel de pedido (filas
-                            <code>Ingrediente - ...</code> en columna A y <code>Cantidad total</code> en columna F; la
-                            columna H se ignora por completo). Se extrae el código entre paréntesis para buscar su
-                            coeficiente en el catálogo (<strong>133 coeficientes</strong>) y calcular
-                            <code>Necesidad = Cantidad total / Coeficiente</code> redondeada a 2 decimales.</li>
-                        <li><strong>Avisos de coeficiente:</strong> si falta el coeficiente o vale <code>0</code>,
-                            aparecerá un banner superior y el botón naranja <span class="text-warning">⚠️ Sin
-                                coeficiente</span> en la cabecera de la tarjeta. Púlsalo (o pulsa
-                            <strong>✏️ Editar</strong>) para asignarlo.</li>
-                        <li><strong>Tarjetas y cálculo en tiempo real:</strong> introduce el <strong>Stock en
-                                almacén</strong> para ver al lado la caja <strong>Resultado total</strong>
-                            (<code>Necesidad - Stock</code>, redondeado a 2 decimales) y el botón dinámico de estado en
-                            la cabecera: <span class="text-success">Se recomienda pedir: X</span> si es <strong>&gt;
-                                0</strong> (redondeado hacia arriba a la unidad entera), <span class="text-danger">No se
-                                recomienda hacer pedido</span> si es <strong>&lt; 0</strong>, o estado neutro
-                            (<em>Pedido: 0</em> / <em>Pendiente</em>) si vale <strong>0</strong> o falta el stock.</li>
-                        <li><strong>Acciones de tarjeta:</strong> usa <strong>🧹 Limpiar</strong> para vaciar el stock
-                            introducido o <strong>✏️ Editar</strong> para ajustar ingrediente, cantidad, coeficiente o
-                            stock al instante.</li>
+                        <li><strong>Contar por ubicaciones:</strong> si un producto está en <strong>2 o más
+                                sitios</strong> (por ejemplo, <em>Barra</em> y <em>Secos</em>), elige arriba la
+                            ubicación donde estás contando. La app suma el total sola para que varios compañeros
+                            cuenten sin pisarse.</li>
+                        <li><strong>Colores y filtros:</strong> un producto pasa a <span class="text-success">Contado
+                                (verde)</span> cuando todas sus casillas tienen número. Si le falta alguna, queda en
+                            <span class="text-warning">Parcial (naranja)</span> y sigue en <strong>Pendientes</strong>.
+                            Usa el buscador y los filtros de familia y lugar para ir más rápido.</li>
+                        <li><strong>Añadir o corregir:</strong> pulsa <strong>➕ Añadir</strong> si falta un producto en
+                            la lista, o <strong>✏️ Editar</strong> dentro de su ficha para cambiar su ubicación o datos.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>🚚 Pedido Conway y 📋 Pedido Diario</h4>
+                    <ul>
+                        <li><strong>Pedido Conway:</strong> introduce solo el <strong>Stock en almacén</strong> y la app
+                            te dice al instante si <span class="text-success">Se recomienda pedir: X</span> o si
+                            <span class="text-danger">No se recomienda hacer pedido</span>. Si sale el aviso naranja
+                            <span class="text-warning">⚠️ Sin coeficiente</span>, tócalo para rellenar el dato que falta.</li>
+                        <li><strong>Pedido Diario:</strong> apunta <strong>Cajas</strong> y <strong>Unidades</strong> de
+                            los productos de cada día. Puedes añadir, editar o quitar artículos cuando lo necesites y
+                            vaciar los números con la papelera al día siguiente.</li>
                     </ul>
                 </div>
 
                 <div class="help-section">
                     <h4>⚡ Barra rápida y Exportación</h4>
                     <ul>
-                        <li>Al tocar cualquier casilla numérica aparece la barra <strong>-10 -5 -1 +1 +5 +10</strong>
-                            encima del pie para sumar o restar sin perder el foco.</li>
-                        <li>Pulsa el botón verde inferior para exportar el <code>.xlsx</code> final listo para compartir
-                            o guardar: en Inventario revisa pendientes (<code>_COMPLETADO.xlsx</code>) y en Pedido
-                            Conway genera <code>_PEDIDO_CONWAY.xlsx</code> con la columna adicional
-                            <strong>Pedido recomendado</strong> (entero redondeado hacia arriba si es &gt; 0,
-                            <code>0</code> si es &le; 0, o vacía si falta coeficiente o stock).</li>
+                        <li>Al tocar cualquier casilla numérica aparece abajo la barra
+                            <strong>-10 -5 -1 +1 +5 +10</strong> para sumar o restar de un toque.</li>
+                        <li>Al acabar, pulsa el botón inferior <strong>Exportar Excel</strong> (verde) o
+                            <strong>Exportar PDF</strong> (rojo). Si queda algo vacío podrás revisarlo antes, rellenar
+                            con 0 o dejarlo en blanco, y después guardar o compartir el archivo por WhatsApp o correo.</li>
                     </ul>
                 </div>
             </div>
@@ -376,15 +377,15 @@
     <!-- Modal Contacto / Mejoras -->
     <div class="modal-backdrop" id="contactModal">
         <div class="modal modal-lg">
-            <h3>✉️ Contacto, Fallos y Mejoras</h3>
+            <h3>✉️ Avisar de un fallo o mejora</h3>
             <p>
-                ¿Has encontrado algún error, quieres solicitar una mejora o han aparecido productos nuevos sin lugar
-                asignado? Puedes abrir una incidencia directamente en GitHub (no hace falta correo personal).
+                ¿Has visto algún error, falta un producto o quieres proponer una mejora? Puedes dejar el aviso en
+                nuestra página de soporte (no hace falta usar tu correo personal).
             </p>
             <p>
-                <strong>¿Cómo enviarlo?</strong> Pulsa el enlace inferior para abrir GitHub, <strong>escribe un
-                    título</strong>, <strong>detalla lo que solicitas</strong> (o pega el resumen copiado si hay
-                novedades) y <strong>pulsa el botón verde de confirmar</strong>.
+                <strong>Cómo hacerlo:</strong> si aparece un cuadro aquí abajo, pulsa <strong>Copiar novedades</strong>.
+                Después pulsa <strong>Enviar aviso</strong>, escribe un título corto, pega el texto (o explica qué
+                necesitas) y pulsa el botón verde para confirmarlo.
             </p>
 
             <div id="novedadesSection" class="novedades-box" style="display:none;">
@@ -399,7 +400,7 @@
 
             <div class="modal-actions" style="margin-top: 12px;">
                 <a class="btn btn-primary" href="https://github.com/duttez/GestInv/issues/new" target="_blank"
-                    rel="noopener noreferrer">🐙 Abrir Issue en GitHub</a>
+                    rel="noopener noreferrer">📝 Enviar aviso o mejora</a>
                 <button class="btn btn-outline btn-ghost" onclick="closeContactModal()">Cerrar</button>
             </div>
         </div>

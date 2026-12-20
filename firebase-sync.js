@@ -222,20 +222,18 @@ function extractInventoryCountMap(products) {
         const locCounts = p.countsByLocation?.[loc] || [];
         formats.forEach((_, idx) => {
           const rawVal = locCounts[idx];
-          const val =
+          map[buildInventoryCountKey(p, idx, loc, hasDup)] =
             rawVal !== null && rawVal !== undefined && !isNaN(rawVal)
               ? Number(rawVal)
               : null;
-          map[buildInventoryCountKey(p, idx, loc, hasDup)] = val;
         });
       });
     } else {
       formats.forEach((f, idx) => {
-        const val =
+        map[buildInventoryCountKey(p, idx, null, hasDup)] =
           f.value !== null && f.value !== undefined && !isNaN(f.value)
             ? Number(f.value)
             : null;
-        map[buildInventoryCountKey(p, idx, null, hasDup)] = val;
       });
     }
   });
@@ -806,8 +804,6 @@ async function bootstrapAuthenticatedSync(epoch) {
       dailyCountsSnap,
       dailyCustomSnap,
     );
-
-    if (epoch !== authFlowEpoch || !isFirebaseSyncActive()) return;
   } catch (err) {
     console.warn("Error conciliando cambios locales pendientes antes de onSnapshot:", err);
     if (navigator.onLine === false) {
@@ -1301,6 +1297,7 @@ function startFirestoreSubscriptions() {
  * Reconstruye y fusiona un snapshot remoto de `gestinv_shared/inventory` sobre el estado local
  * sin disparar escrituras de vuelta hacia Firestore.
  * @param {Object} data Datos recibidos de Firestore.
+ * @param {Object} [options={}] Opciones adicionales de fusión pasadas al callback remoto.
  */
 function applyRemoteInventorySnapshot(data, options = {}) {
   if (!remoteCallbacks?.applyRemoteInventory) return;

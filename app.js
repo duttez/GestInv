@@ -547,8 +547,8 @@ function showHomeScreen() {
     lockBanners.push(`
       <div class="cloud-lock-banner" id="cloudLockInventory">
         <div class="cloud-lock-text">
-          <strong>🔒 Inventario Mensual activo en la nube</strong>
-          <span>Archivo activo: <em>${escapeHtml(invInfo.fileName || "Sin nombre")}</em>. La carga de un nuevo Excel está bloqueada hasta que se finalice la sesión actual.</span>
+          <strong>🔒 Inventario Mensual en marcha</strong>
+          <span>Archivo abierto: <em>${escapeHtml(invInfo.fileName || "Sin nombre")}</em>. Solo una persona sube el Excel; únete para contar con el equipo. Al terminar el mes, pulsa «Finalizar sesión compartida».</span>
         </div>
         <div class="cloud-lock-actions">
           <button type="button" class="btn btn-primary btn-sm" onclick="handleJoinSharedSession('inventory')">🔗 Unirse a la sesión activa</button>
@@ -561,8 +561,8 @@ function showHomeScreen() {
     lockBanners.push(`
       <div class="cloud-lock-banner" id="cloudLockConway">
         <div class="cloud-lock-text">
-          <strong>🔒 Pedido Conway activo en la nube</strong>
-          <span>Archivo activo: <em>${escapeHtml(conwayInfo.fileName || "Sin nombre")}</em>. La carga de un nuevo Excel está bloqueada hasta que se finalice la sesión actual.</span>
+          <strong>🔒 Pedido Conway en marcha</strong>
+          <span>Archivo abierto: <em>${escapeHtml(conwayInfo.fileName || "Sin nombre")}</em>. Solo una persona sube el Excel; únete para trabajar a la vez (también mientras otros hacen Inventario). Al terminar, pulsa «Finalizar sesión compartida».</span>
         </div>
         <div class="cloud-lock-actions">
           <button type="button" class="btn btn-primary btn-sm" onclick="handleJoinSharedSession('conway')">🔗 Unirse a la sesión activa</button>
@@ -578,11 +578,11 @@ function showHomeScreen() {
       ${lockBanners.join("")}
 
       <section class="home-hero">
-        <span class="home-badge">${isCloudAuth ? "☁️ Sincronización activa · Offline-first" : "🔒 100 % Local y Offline"}</span>
+        <span class="home-badge">${isCloudAuth ? "☁️ Trabajo en equipo activo · Funciona sin conexión" : "🔒 Modo local · Funciona sin conexión"}</span>
         <h1>GestInv</h1>
         <p>
-          Control de inventario mensual, pedido Conway y pedido diario desde el móvil.
-          Tus datos se guardan en el dispositivo y se sincronizan en equipo cuando inicias sesión.
+          Haz el inventario mensual, calcula el pedido Conway y apunta el pedido diario desde el móvil.
+          Todo se guarda al momento y, si inicias sesión, el equipo trabaja a la vez sin pisarse.
         </p>
 
         <div class="mode-selector">
@@ -590,34 +590,34 @@ function showHomeScreen() {
             ${invLocked ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}
             onclick="triggerFileSelect('inventory')">
             <span class="mode-icon">${invLocked ? "🔒" : "📦"}</span>
-            <span class="mode-title">${invLocked ? "Inventario activo en la nube" : "Cargar Inventario Mensual (.xlsx)"}</span>
-            <span class="mode-sub">${invLocked ? `Sesión activa: ${escapeHtml(invInfo.fileName || "Excel compartido")}. Únete o finalízala antes de subir otro.` : "Conteo por formatos, familias, lugares y exportación al Excel oficial."}</span>
+            <span class="mode-title">${invLocked ? "Inventario en marcha en equipo" : "Cargar Inventario Mensual (.xlsx)"}</span>
+            <span class="mode-sub">${invLocked ? `Archivo abierto: ${escapeHtml(invInfo.fileName || "Excel compartido")}. Únete para contar a la vez o finaliza la sesión al cambiar de mes.` : "Solo una persona sube el Excel. Después el resto se une y cuenta en cada ubicación."}</span>
           </button>
 
           <button type="button" id="uploadConwayBtn" class="mode-btn conway-btn${conwayLocked ? " is-locked" : ""}"
             ${conwayLocked ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}
             onclick="triggerFileSelect('conway')">
             <span class="mode-icon">${conwayLocked ? "🔒" : "🚚"}</span>
-            <span class="mode-title">${conwayLocked ? "Conway activo en la nube" : "Cargar Pedido Conway (.xlsx)"}</span>
-            <span class="mode-sub">${conwayLocked ? `Sesión activa: ${escapeHtml(conwayInfo.fileName || "Excel compartido")}. Únete o finalízala antes de subir otro.` : "Cálculo de necesidad / coeficiente frente a stock de almacén."}</span>
+            <span class="mode-title">${conwayLocked ? "Pedido Conway en marcha en equipo" : "Cargar Pedido Conway (.xlsx)"}</span>
+            <span class="mode-sub">${conwayLocked ? `Archivo abierto: ${escapeHtml(conwayInfo.fileName || "Excel compartido")}. Únete para calcular a la vez o finaliza la sesión al terminar.` : "Puede usarse a la vez que el Inventario. Solo una persona sube el Excel y el resto se une."}</span>
           </button>
 
           <button type="button" class="mode-btn daily-btn" onclick="openDailyMode()">
             <span class="mode-icon">📋</span>
             <span class="mode-title">Pedido Diario</span>
-            <span class="mode-sub">Conteo rápido de Cajas y Unidades con lista editable y exportación Excel.</span>
+            <span class="mode-sub">Apunta cajas y unidades de los productos de cada día y expórtalo en Excel o PDF.</span>
           </button>
         </div>
       </section>
 
       <section class="home-steps">
-        <h3>Pasos rápidos de uso</h3>
+        <h3>Cómo empezar en un minuto</h3>
         <ol>
-          <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong> (usa el catálogo integrado de 198 ubicaciones y 133 coeficientes, y guarda tu progreso automáticamente en el dispositivo).</li>
-          <li><strong>Inventario Mensual:</strong> filtra por familia o lugar, rellena todos los formatos de cada producto para pasarlo a verde y usa <strong>➕ Añadir</strong> o <strong>✏️ Editar</strong> si necesitas corregir datos.</li>
-          <li><strong>Pedido Conway:</strong> calcula la necesidad desde la columna F ignorando la columna H. Introduce el <strong>Stock en almacén</strong> para ver el <strong>Resultado total</strong> (a 2 decimales) y el botón dinámico de estado (<em>Se recomienda pedir: X</em> o <em>No se recomienda hacer pedido</em>); usa <strong>🧹 Limpiar</strong>, <strong>✏️ Editar</strong> o pulsa <strong>⚠️ Sin coeficiente</strong> si falta alguno.</li>
-          <li><strong>Pedido Diario:</strong> cuenta Cajas y Unidades de los productos diarios habituales, añade artículos del catálogo o nuevos manuales, edita o quita elementos sin borrar el catálogo base y exporta el Excel del día.</li>
-          <li>Usa el buscador, la barra rápida <strong>-10 / +10</strong> y el botón verde inferior para exportar (Conway añade la columna <strong>Pedido recomendado</strong>). Tienes la guía completa en <strong>❓</strong> y reporte de fallos o mejoras en <strong>✉️</strong> (abre el enlace de GitHub, escribe un título, detalla tu petición y pulsa el botón verde de confirmar).</li>
+          <li><strong>Inicia sesión en equipo:</strong> pulsa el botón de arriba a la derecha para compartir datos en tiempo real. Si no tienes conexión, puedes seguir usando la app solo en tu móvil.</li>
+          <li><strong>Una sola carga por módulo:</strong> una persona sube el Excel y el resto pulsa <strong>Unirse a la sesión activa</strong>. Inventario Mensual y Pedido Conway pueden usarse a la vez por distintos compañeros.</li>
+          <li><strong>Productos en varias ubicaciones:</strong> si un artículo está en 2 o más sitios, elige la ubicación donde estás contando y la app suma el total sola para que nadie pise el conteo de otro.</li>
+          <li><strong>Exporta y cierra el mes:</strong> abajo tienes los botones para sacar el archivo en <strong>Excel</strong> o <strong>PDF</strong>. Al terminar el mes, pulsa <strong>Finalizar sesión compartida</strong> para poder subir el siguiente Excel.</li>
+          <li><strong>Más ayuda:</strong> pulsa <strong>❓</strong> para ver la guía completa o <strong>✉️</strong> para avisar de un fallo, un producto nuevo o una mejora.</li>
         </ol>
       </section>
     </div>
@@ -656,7 +656,7 @@ function openDailyMode() {
 let pendingCloseSharedMode = null;
 
 const CLOUD_LOCK_TOAST_MSG =
-  "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.";
+  "Ya hay un archivo abierto en equipo. Únete a la sesión activa o pulsa «Finalizar sesión compartida» antes de subir otro Excel.";
 
 /**
  * Sincroniza el estado visual y funcional (`disabled`, `aria-disabled`, clase `.is-locked`)
