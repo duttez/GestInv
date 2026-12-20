@@ -9,6 +9,8 @@
 const STORAGE_KEY = "gestinv_state_v2";
 const LEGACY_STORAGE_KEY = "gestinv_inventario_v1";
 const THEME_KEY = "gestinv_theme_v1";
+const DAILY_COUNTS_KEY = "gestinv_daily_counts_v1";
+const DAILY_CUSTOM_KEY = "gestinv_daily_custom_v1";
 
 // Estado global en memoria compartido entre los módulos de la aplicación.
 let state = createEmptyState();
@@ -245,7 +247,165 @@ function recordLocationChange(code, name, oldLoc, newLoc, isAdded) {
 }
 
 // ==========================================
-// 4. SERIALIZACIÓN BINARIA PARA ALMACENAMIENTO
+// 4. PERSISTENCIA DE PEDIDO DIARIO (LOCALSTORAGE)
+//    (Separada de state para no pisar sesiones activas de Inventario/Conway)
+// ==========================================
+
+/**
+ * Crea la estructura vacía de personalizaciones del Pedido Diario.
+ * @returns {{flags: Object<string, boolean>, overrides: Object<string, {nombre: string}>, customItems: Array<Object>}}
+ */
+function createEmptyDailyCustomizations() {
+  return {
+    flags: {},
+    overrides: {},
+    customItems: [],
+  };
+}
+
+/**
+ * Recupera los conteos actuales del Pedido Diario (Cajas y Unidades por código).
+ * @returns {Object<string, {cajas: number, unidades: number}>} Mapa de conteos indexado por código.
+ */
+function loadDailyCounts() {
+  try {
+    const raw = localStorage.getItem(DAILY_COUNTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch (err) {
+    console.warn("Error leyendo conteos diarios de localStorage:", err);
+    return {};
+  }
+}
+
+/**
+ * Guarda en localStorage los conteos actuales del Pedido Diario.
+ * @param {Object<string, {cajas: number, unidades: number}>} counts Mapa de conteos por código.
+ */
+function saveDailyCounts(counts) {
+  try {
+    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(counts || {}));
+  } catch (err) {
+    console.warn("Error guardando conteos diarios en localStorage:", err);
+  }
+}
+
+/**
+ * Normaliza un valor de conteo diario para almacenamiento:
+ * conserva null cuando el campo está vacío y devuelve un entero >= 0 cuando hay número (incluido 0).
+ * @param {*} val Valor crudo de caja o unidad.
+ * @returns {number|null} Entero >= 0 o null si está vacío.
+ */
+function normalizeDailyStoredCount(val) {
+  if (val === null || val === undefined || String(val).trim() === "") {
+    return null;
+  }
+  const num = parseInt(String(val).trim().replace(",", "."), 10);
+  if (isNaN(num)) return null;
+  return Math.max(0, num);
+}
+
+/**
+ * Actualiza y persiste las Cajas y Unidades de un artículo concreto del Pedido Diario.
+ * Respeta null para campos vacíos (sin convertirlos automáticamente a 0).
+ * @param {string} code Código del artículo.
+ * @param {number|null} cajas Número de cajas (>= 0) o null si está vacío.
+ * @param {number|null} unidades Número de unidades (>= 0) o null si está vacío.
+ * @returns {Object<string, {cajas: number|null, unidades: number|null}>} Conteos actualizados.
+ */
+function setDailyItemCount(code, cajas, unidades) {
+  const counts = loadDailyCounts();
+  counts[code] = {
+    cajas: normalizeDailyStoredCount(cajas),
+    unidades: normalizeDailyStoredCount(unidades),
+  };
+  saveDailyCounts(counts);
+  return counts;
+}
+
+/**
+ * Elimina el registro de conteo de un artículo diario (usado al borrar un alta manual).
+ * @param {string} code Código del artículo a eliminar.
+ */
+function deleteDailyItemCount(code) {
+  const counts = loadDailyCounts();
+  if (Object.prototype.hasOwnProperty.call(counts, code)) {
+    delete counts[code];
+    saveDailyCounts(counts);
+  }
+}
+
+/**
+ * Vacía las Cajas y Unidades (las deja en null / "") de todos los códigos indicados
+ * sin eliminar la lista de artículos.
+ * @param {string[]} [codes=[]] Lista de códigos activos del Pedido Diario.
+ * @returns {Object<string, {cajas: null, unidades: null}>} Conteos vaciados.
+ */
+function resetAllDailyCounts(codes = []) {
+  const nextCounts = {};
+  const existing = loadDailyCounts();
+  const allCodes = new Set([...Object.keys(existing), ...codes]);
+  allCodes.forEach((code) => {
+    nextCounts[code] = { cajas: null, unidades: null };
+  });
+  saveDailyCounts(nextCounts);
+  return nextCounts;
+}
+
+/**
+ * Recupera las personalizaciones de la lista de Pedido Diario guardadas en localStorage:
+ * flags activados/desactivados, ediciones de nombre y altas manuales.
+ * @returns {{flags: Object<string, boolean>, overrides: Object<string, {nombre: string}>, customItems: Array<Object>}}
+ */
+function loadDailyCustomizations() {
+  const fallback = createEmptyDailyCustomizations();
+  try {
+    const raw = localStorage.getItem(DAILY_CUSTOM_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return fallback;
+    }
+    return {
+      flags:
+        parsed.flags && typeof parsed.flags === "object" && !Array.isArray(parsed.flags)
+          ? parsed.flags
+          : {},
+      overrides:
+        parsed.overrides &&
+        typeof parsed.overrides === "object" &&
+        !Array.isArray(parsed.overrides)
+          ? parsed.overrides
+          : {},
+      customItems: Array.isArray(parsed.customItems) ? parsed.customItems : [],
+    };
+  } catch (err) {
+    console.warn("Error leyendo personalizaciones diarias de localStorage:", err);
+    return fallback;
+  }
+}
+
+/**
+ * Guarda en localStorage las personalizaciones de la lista de Pedido Diario.
+ * @param {{flags: Object<string, boolean>, overrides: Object<string, {nombre: string}>, customItems: Array<Object>}} customizations
+ */
+function saveDailyCustomizations(customizations) {
+  try {
+    const payload = {
+      ...createEmptyDailyCustomizations(),
+      ...(customizations || {}),
+    };
+    localStorage.setItem(DAILY_CUSTOM_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn("Error guardando personalizaciones diarias en localStorage:", err);
+  }
+}
+
+// ==========================================
+// 5. SERIALIZACIÓN BINARIA PARA ALMACENAMIENTO
 // ==========================================
 
 /**

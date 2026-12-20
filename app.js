@@ -2,11 +2,12 @@
  * Orquestador principal de GestInv.
  * Coordina el arranque (carga del catálogo, listeners y restauración de sesión),
  * el tema claro/oscuro, la navegación entre la pantalla de inicio y los modos
- * (Inventario Mensual y Pedido Conway), la barra rápida compartida, los modales globales,
- * las notificaciones toast y utilidades comunes.
+ * (Inventario Mensual, Pedido Conway y Pedido Diario), la barra rápida compartida,
+ * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
 let pendingUploadMode = "inventory";
+let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
 let lastQuickTouchTime = 0;
 let toastTimer = null;
@@ -18,6 +19,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadFromStorage();
 
   if (hasActiveSession()) {
+    activeView = state.mode;
     initUI();
   } else {
     showHomeScreen();
@@ -158,6 +160,7 @@ function toggleTheme() {
  * Renderiza la pantalla de inicio con el selector de modo y acceso directo a la sesión activa.
  */
 function showHomeScreen() {
+  activeView = "home";
   lastFocusedInput = null;
   updateQuickBarVisibility();
 
@@ -167,9 +170,9 @@ function showHomeScreen() {
   document.getElementById("footerBar").style.display = "none";
   document.getElementById("homeBtn").style.display = "none";
   document.getElementById("addProductBtn").style.display = "none";
-  document.getElementById("resetBtn").style.display = hasActiveSession()
-    ? "inline-flex"
-    : "none";
+  const resetBtn = document.getElementById("resetBtn");
+  resetBtn.title = "Borrar sesión actual";
+  resetBtn.style.display = hasActiveSession() ? "inline-flex" : "none";
 
   const resumeHtml = hasActiveSession()
     ? `
@@ -178,7 +181,7 @@ function showHomeScreen() {
         <strong>${state.mode === "conway" ? "🚚 Pedido Conway en curso" : "📦 Inventario en curso"}</strong>
         <span>${escapeHtml(state.fileName)}</span>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="initUI()">▶️ Continuar</button>
+      <button class="btn btn-primary btn-sm" onclick="resumeActiveSession()">▶️ Continuar</button>
     </div>
   `
     : "";
@@ -191,7 +194,7 @@ function showHomeScreen() {
         <span class="home-badge">🔒 100 % Local y Offline</span>
         <h1>GestInv</h1>
         <p>
-          Control de inventario mensual y cálculo de pedido Conway desde el móvil.
+          Control de inventario mensual, pedido Conway y pedido diario desde el móvil.
           Tus datos se procesan y guardan exclusivamente en tu dispositivo.
         </p>
 
@@ -207,6 +210,12 @@ function showHomeScreen() {
             <span class="mode-title">Cargar Pedido Conway (.xlsx)</span>
             <span class="mode-sub">Cálculo de necesidad / coeficiente frente a stock de almacén.</span>
           </button>
+
+          <button type="button" class="mode-btn daily-btn" onclick="openDailyMode()">
+            <span class="mode-icon">📋</span>
+            <span class="mode-title">Pedido Diario</span>
+            <span class="mode-sub">Conteo rápido de Cajas y Unidades con lista editable y exportación Excel.</span>
+          </button>
         </div>
       </section>
 
@@ -216,6 +225,7 @@ function showHomeScreen() {
           <li>Elige el modo de trabajo y selecciona tu archivo <strong>.xlsx</strong> (usa el catálogo integrado de 198 ubicaciones y 133 coeficientes, y guarda tu progreso automáticamente en el dispositivo).</li>
           <li><strong>Inventario Mensual:</strong> filtra por familia o lugar, rellena todos los formatos de cada producto para pasarlo a verde y usa <strong>➕ Añadir</strong> o <strong>✏️ Editar</strong> si necesitas corregir datos.</li>
           <li><strong>Pedido Conway:</strong> calcula la necesidad desde la columna F ignorando la columna H. Introduce el <strong>Stock en almacén</strong> para ver el <strong>Resultado total</strong> (a 2 decimales) y el botón dinámico de estado (<em>Se recomienda pedir: X</em> o <em>No se recomienda hacer pedido</em>); usa <strong>🧹 Limpiar</strong>, <strong>✏️ Editar</strong> o pulsa <strong>⚠️ Sin coeficiente</strong> si falta alguno.</li>
+          <li><strong>Pedido Diario:</strong> cuenta Cajas y Unidades de los productos diarios habituales, añade artículos del catálogo o nuevos manuales, edita o quita elementos sin borrar el catálogo base y exporta el Excel del día.</li>
           <li>Usa el buscador, la barra rápida <strong>-10 / +10</strong> y el botón verde inferior para exportar (Conway añade la columna <strong>Pedido recomendado</strong>). Tienes la guía completa en <strong>❓</strong> y reporte de fallos o mejoras en <strong>✉️</strong> (abre el enlace de GitHub, escribe un título, detalla tu petición y pulsa el botón verde de confirmar).</li>
         </ol>
       </section>
@@ -228,6 +238,26 @@ function showHomeScreen() {
  */
 function goToHomeScreen() {
   showHomeScreen();
+}
+
+/**
+ * Retoma la sesión activa de Inventario Mensual o Pedido Conway guardada en state.
+ */
+function resumeActiveSession() {
+  if (!hasActiveSession()) {
+    showHomeScreen();
+    return;
+  }
+  activeView = state.mode;
+  initUI();
+}
+
+/**
+ * Abre la tercera aplicación integrada: Pedido Diario, sin alterar sesiones de Inventario o Conway.
+ */
+function openDailyMode() {
+  activeView = "daily";
+  initUI();
 }
 
 /**
@@ -262,30 +292,72 @@ function handleFileUpload(e) {
 }
 
 /**
- * Configura la cabecera, los filtros y el listado según el modo activo en state.
+ * Configura la cabecera, los filtros y el listado según la vista activa (Inventario, Conway o Diario).
  */
 function initUI() {
+  lastFocusedInput = null;
+
+  const modeBadge = document.getElementById("modeBadge");
+  const controlsGrid = document.getElementById("controlsGrid");
+  const familySelect = document.getElementById("familyFilter");
+  const locationSelect = document.getElementById("locationFilter");
+  const searchInput = document.getElementById("searchInput");
+  const resetBtn = document.getElementById("resetBtn");
+  const addBtn = document.getElementById("addProductBtn");
+
+  if (activeView === "daily") {
+    document.getElementById("fileNameDisplay").textContent = "Pedido Diario";
+    document.getElementById("filterArea").style.display = "block";
+    document.getElementById("footerBar").style.display = "flex";
+    document.getElementById("homeBtn").style.display = "inline-flex";
+    resetBtn.style.display = "inline-flex";
+    resetBtn.title = "Limpiar conteo diario (dejar vacío)";
+    addBtn.style.display = "inline-flex";
+    addBtn.title = "Añadir artículo al Pedido Diario";
+
+    modeBadge.style.display = "inline-block";
+    modeBadge.textContent = "Diario";
+
+    familySelect.style.display = "none";
+    locationSelect.style.display = "none";
+    controlsGrid.classList.add("conway-only");
+    searchInput.value = "";
+    searchInput.placeholder = "🔍 Buscar artículo o cód...";
+    document.getElementById("tabDoneLabel").textContent = "Contados";
+    document.getElementById("footerExportBtn").textContent =
+      "💾 Exportar Excel Diario";
+
+    const currentDailyFilter =
+      typeof getDailyStatusFilter === "function"
+        ? getDailyStatusFilter()
+        : "all";
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.filter === currentDailyFilter);
+    });
+
+    updateDailyCounters();
+    renderDailyProducts();
+    updateQuickBarVisibility();
+    return;
+  }
+
   if (!hasActiveSession()) {
     showHomeScreen();
     return;
   }
 
-  lastFocusedInput = null;
+  activeView = state.mode;
   updateQuickBarVisibility();
 
   document.getElementById("fileNameDisplay").textContent = state.fileName;
   document.getElementById("filterArea").style.display = "block";
   document.getElementById("footerBar").style.display = "flex";
   document.getElementById("homeBtn").style.display = "inline-flex";
-  document.getElementById("resetBtn").style.display = "inline-flex";
+  resetBtn.style.display = "inline-flex";
+  resetBtn.title = "Borrar sesión actual";
+  addBtn.title = "Añadir producto no listado";
 
-  const modeBadge = document.getElementById("modeBadge");
   modeBadge.style.display = "inline-block";
-
-  const controlsGrid = document.getElementById("controlsGrid");
-  const familySelect = document.getElementById("familyFilter");
-  const locationSelect = document.getElementById("locationFilter");
-  const searchInput = document.getElementById("searchInput");
 
   document.querySelectorAll(".tab").forEach((t) => {
     t.classList.toggle("active", t.dataset.filter === state.statusFilter);
@@ -293,7 +365,7 @@ function initUI() {
 
   if (state.mode === "conway") {
     modeBadge.textContent = "Conway";
-    document.getElementById("addProductBtn").style.display = "none";
+    addBtn.style.display = "none";
     familySelect.style.display = "none";
     locationSelect.style.display = "none";
     controlsGrid.classList.add("conway-only");
@@ -306,7 +378,7 @@ function initUI() {
     renderConwayProducts();
   } else {
     modeBadge.textContent = "Inventario";
-    document.getElementById("addProductBtn").style.display = "inline-flex";
+    addBtn.style.display = "inline-flex";
     familySelect.style.display = "block";
     locationSelect.style.display = "block";
     controlsGrid.classList.remove("conway-only");
@@ -325,7 +397,9 @@ function initUI() {
  * Re-renderiza el listado activo cuando cambia la búsqueda o algún selector de filtro.
  */
 function handleFilterChange() {
-  if (state.mode === "conway") {
+  if (activeView === "daily") {
+    renderDailyProducts();
+  } else if (state.mode === "conway") {
     renderConwayProducts();
   } else {
     renderProducts();
@@ -337,6 +411,10 @@ function handleFilterChange() {
  * @param {"all"|"pending"|"done"} filter Filtro de pestaña seleccionado.
  */
 function setStatusFilter(filter) {
+  if (activeView === "daily") {
+    setDailyStatusFilter(filter);
+    return;
+  }
   state.statusFilter = filter;
   document.querySelectorAll(".tab").forEach((t) => {
     t.classList.toggle("active", t.dataset.filter === filter);
@@ -349,10 +427,23 @@ function setStatusFilter(filter) {
 }
 
 /**
+ * Enruta la acción del botón "➕ Añadir" de la cabecera según la vista activa.
+ */
+function handleHeaderAdd() {
+  if (activeView === "daily") {
+    openDailyAddModal();
+  } else {
+    openAddProductModal();
+  }
+}
+
+/**
  * Enruta la acción del botón verde inferior según el modo activo.
  */
 function handleFooterExport() {
-  if (state.mode === "conway") {
+  if (activeView === "daily") {
+    checkBeforeDailyExport();
+  } else if (state.mode === "conway") {
     exportConwayExcel();
   } else {
     checkBeforeExport();
@@ -361,8 +452,13 @@ function handleFooterExport() {
 
 /**
  * Borra la sesión activa de localStorage previa confirmación y vuelve a la pantalla de inicio.
+ * En modo Pedido Diario limpia el conteo (Cajas y Unidades vacíos) conservando la lista de artículos.
  */
 function resetInventory() {
+  if (activeView === "daily") {
+    clearDailyCounts();
+    return;
+  }
   const msg =
     state.mode === "conway"
       ? "¿Seguro que quieres borrar el pedido Conway actual de la memoria del dispositivo?"
@@ -377,13 +473,14 @@ function resetInventory() {
 // ==========================================
 
 /**
- * Muestra u oculta la barra rápida según exista una sesión activa y un input numérico válido en el DOM.
+ * Muestra u oculta la barra rápida según exista una vista de trabajo activa y un input numérico válido en el DOM.
  */
 function updateQuickBarVisibility() {
   const quickBar = document.getElementById("quickBar");
   if (!quickBar) return;
+  const workingView = activeView === "daily" || (activeView !== "home" && hasActiveSession());
   const shouldShow =
-    hasActiveSession() &&
+    workingView &&
     lastFocusedInput &&
     document.body.contains(lastFocusedInput);
   quickBar.classList.toggle("show", Boolean(shouldShow));
@@ -435,54 +532,94 @@ function closeHelpModal() {
 }
 
 /**
- * Obtiene el resumen textual de novedades según el modo activo para pegarlo en GitHub Issues.
+ * Obtiene el resumen textual de novedades según la vista activa para pegarlo en GitHub Issues.
+ * En pantalla de inicio incluye también los cambios locales de Pedido Diario si existen.
  * @returns {string} Texto formateado o cadena vacía si no hay novedades.
  */
 function buildNovedadesSummary() {
-  if (
-    state.mode === "inventory" &&
-    typeof buildInventoryNovedadesSummary === "function"
-  ) {
-    return buildInventoryNovedadesSummary();
+  try {
+    if (
+      activeView === "daily" &&
+      typeof buildDailyNovedadesSummary === "function"
+    ) {
+      return buildDailyNovedadesSummary();
+    }
+
+    const parts = [];
+    if (
+      state.mode === "inventory" &&
+      typeof buildInventoryNovedadesSummary === "function"
+    ) {
+      const invSummary = buildInventoryNovedadesSummary();
+      if (invSummary) parts.push(invSummary);
+    } else if (
+      state.mode === "conway" &&
+      typeof buildConwayMissingSummary === "function"
+    ) {
+      const conwaySummary = buildConwayMissingSummary();
+      if (conwaySummary) parts.push(conwaySummary);
+    }
+
+    if (
+      activeView === "home" &&
+      typeof buildDailyNovedadesSummary === "function"
+    ) {
+      const dailySummary = buildDailyNovedadesSummary();
+      if (dailySummary) parts.push(dailySummary);
+    }
+
+    return parts.join("\n\n");
+  } catch (err) {
+    console.warn("Error generando resumen de novedades:", err);
+    return "";
   }
-  if (
-    state.mode === "conway" &&
-    typeof buildConwayMissingSummary === "function"
-  ) {
-    return buildConwayMissingSummary();
-  }
-  return "";
 }
 
 /**
- * Abre el modal de contacto/mejoras precargando las novedades de ubicación o artículos Conway sin coeficiente.
+ * Abre el modal de contacto/mejoras precargando las novedades del modo activo.
  */
 async function openContactModal() {
-  const summary = buildNovedadesSummary();
+  const modal = document.getElementById("contactModal");
   const section = document.getElementById("novedadesSection");
   const titleEl = document.getElementById("novedadesTitle");
   const textarea = document.getElementById("novedadesText");
   const feedback = document.getElementById("copyFeedback");
-  feedback.textContent = "";
+  if (!modal) return;
+
+  const summary = buildNovedadesSummary();
+  const hasDailyOnlyOnHome =
+    activeView === "home" &&
+    typeof buildDailyNovedadesSummary === "function" &&
+    Boolean(buildDailyNovedadesSummary()) &&
+    !hasActiveSession();
+
+  if (feedback) feedback.textContent = "";
 
   if (titleEl) {
-    titleEl.textContent =
-      state.mode === "conway"
-        ? "⚠️ Productos sin coeficiente asignado"
-        : "📍 Productos sin asignar / cambios de lugar en esta sesión";
+    if (activeView === "daily" || hasDailyOnlyOnHome) {
+      titleEl.textContent =
+        "📋 Cambios y altas manuales en Pedido Diario";
+    } else if (state.mode === "conway") {
+      titleEl.textContent = "⚠️ Productos sin coeficiente asignado";
+    } else {
+      titleEl.textContent =
+        "📍 Productos sin asignar / cambios de lugar en esta sesión";
+    }
   }
 
-  if (summary) {
-    section.style.display = "block";
-    textarea.value = summary;
-  } else {
-    section.style.display = "none";
-    textarea.value = "";
+  if (section && textarea) {
+    if (summary) {
+      section.style.display = "block";
+      textarea.value = summary;
+    } else {
+      section.style.display = "none";
+      textarea.value = "";
+    }
   }
 
-  document.getElementById("contactModal").classList.add("show");
+  modal.classList.add("show");
 
-  if (state.mode === "conway" && summary) {
+  if (activeView !== "daily" && state.mode === "conway" && summary) {
     await copyNovedades();
   }
 }
@@ -491,7 +628,8 @@ async function openContactModal() {
  * Cierra el modal de contacto/mejoras.
  */
 function closeContactModal() {
-  document.getElementById("contactModal").classList.remove("show");
+  const modal = document.getElementById("contactModal");
+  if (modal) modal.classList.remove("show");
 }
 
 /**
@@ -501,27 +639,44 @@ function closeContactModal() {
 async function copyNovedades() {
   const textarea = document.getElementById("novedadesText");
   const feedback = document.getElementById("copyFeedback");
+  if (!textarea) return;
   const text = textarea.value;
   if (!text) return;
 
-  const successMsg =
-    state.mode === "conway"
-      ? "✅ Productos sin coeficiente copiados al portapapeles para pegarlos en la solicitud de cambios en GitHub."
-      : "✅ Novedades copiadas al portapapeles.";
+  const isConwayMode = activeView !== "daily" && state.mode === "conway";
+  const successMsg = isConwayMode
+    ? "✅ Productos sin coeficiente copiados al portapapeles para pegarlos en la solicitud de cambios en GitHub."
+    : "✅ Novedades copiadas al portapapeles.";
+
+  const fallbackCopy = () => {
+    try {
+      textarea.focus();
+      textarea.select();
+      if (typeof textarea.setSelectionRange === "function") {
+        textarea.setSelectionRange(0, text.length);
+      }
+      return document.execCommand("copy");
+    } catch (e) {
+      return false;
+    }
+  };
 
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
     } else {
-      textarea.select();
-      document.execCommand("copy");
+      fallbackCopy();
     }
-    feedback.textContent = successMsg;
+    if (feedback) feedback.textContent = successMsg;
   } catch (err) {
-    textarea.select();
-    document.execCommand("copy");
-    feedback.textContent =
-      state.mode === "conway" ? successMsg : "✅ Texto seleccionado/copiado.";
+    const copied = fallbackCopy();
+    if (feedback) {
+      feedback.textContent = isConwayMode
+        ? successMsg
+        : copied
+          ? "✅ Novedades copiadas al portapapeles."
+          : "⚠️ Selecciona y copia el texto manualmente.";
+    }
   }
 }
 

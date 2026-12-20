@@ -5,7 +5,7 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v10";
+const CACHE_NAME = "gestinv-cache-v13";
 
 // Recursos esenciales del shell de la app y librería SheetJS necesarios para trabajar offline.
 const ASSETS = [
@@ -17,6 +17,7 @@ const ASSETS = [
   "./storage.js",
   "./inventory.js",
   "./conway.js",
+  "./daily.js",
   "./app.js",
   "./manifest.json",
   "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",

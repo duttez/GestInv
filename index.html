@@ -29,7 +29,7 @@
                 <button class="btn btn-outline btn-sm" id="homeBtn" style="display:none;" onclick="goToHomeScreen()"
                     title="Volver a inicio / cambiar archivo">🏠 Inicio</button>
                 <button class="btn btn-primary btn-sm" id="addProductBtn" style="display:none;"
-                    onclick="openAddProductModal()" title="Añadir producto no listado">➕ Añadir</button>
+                    onclick="handleHeaderAdd()" title="Añadir producto no listado">➕ Añadir</button>
                 <button class="btn btn-outline btn-icon btn-sm" id="resetBtn" style="display:none;"
                     onclick="resetInventory()" title="Borrar sesión actual">🗑️</button>
                 <button class="btn btn-outline btn-icon btn-sm" id="themeToggleBtn" onclick="toggleTheme()"
@@ -44,11 +44,12 @@
 
         <div id="filterArea" style="display:none;">
             <div class="controls" id="controlsGrid">
-                <input type="search" id="searchInput" class="search-input" placeholder="🔍 Buscar producto o cód..." />
-                <select id="familyFilter">
+                <input type="search" id="searchInput" class="search-input" placeholder="🔍 Buscar producto o cód..."
+                    aria-label="Buscar producto, código o ingrediente" />
+                <select id="familyFilter" aria-label="Filtrar por familia">
                     <option value="">Todas las familias</option>
                 </select>
-                <select id="locationFilter">
+                <select id="locationFilter" aria-label="Filtrar por lugar">
                     <option value="">Todos los lugares</option>
                 </select>
             </div>
@@ -186,6 +187,92 @@
         </div>
     </div>
 
+    <!-- Modal Añadir Artículo a Pedido Diario -->
+    <div class="modal-backdrop" id="dailyAddModal">
+        <div class="modal modal-lg">
+            <h3>➕ Añadir artículo al Pedido Diario</h3>
+
+            <div class="tabs" style="margin-bottom: 12px;">
+                <div class="tab active" data-daily-add-tab="catalog" onclick="switchDailyAddTab('catalog')">Del catálogo</div>
+                <div class="tab" data-daily-add-tab="custom" onclick="switchDailyAddTab('custom')">Nuevo manual</div>
+            </div>
+
+            <div id="dailyAddCatalogPane">
+                <div class="form-group">
+                    <label for="dailyCatalogSearch">Buscar en el catálogo</label>
+                    <input type="search" id="dailyCatalogSearch" placeholder="🔍 Buscar por nombre, código o lugar..."
+                        oninput="renderDailyCatalogPicker()" />
+                </div>
+                <div id="dailyCatalogList" class="daily-picker-list"></div>
+                <div class="modal-actions-row">
+                    <button type="button" class="btn btn-outline" onclick="closeDailyAddModal()">Cerrar</button>
+                </div>
+            </div>
+
+            <div id="dailyAddCustomPane" style="display:none;">
+                <form id="dailyNewForm" onsubmit="saveDailyNewItem(event)">
+                    <div class="form-group">
+                        <label for="dailyNewCode">Código (opcional)</label>
+                        <input type="text" id="dailyNewCode" placeholder="Ej: 0250 (vacío = código automático)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="dailyNewName">Nombre del artículo *</label>
+                        <input type="text" id="dailyNewName" required placeholder="Ej: Servilletas extra" />
+                    </div>
+                    <div class="modal-actions-row">
+                        <button type="button" class="btn btn-outline" onclick="closeDailyAddModal()">Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Añadir artículo</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Editar Artículo de Pedido Diario -->
+    <div class="modal-backdrop" id="dailyEditModal">
+        <div class="modal">
+            <h3>✏️ Editar artículo diario</h3>
+            <form id="dailyEditForm" onsubmit="saveDailyEdit(event)">
+                <input type="hidden" id="dailyEditOriginalCode" />
+                <input type="hidden" id="dailyEditIsCustom" value="0" />
+
+                <div class="form-group">
+                    <label for="dailyEditCode">Código</label>
+                    <input type="text" id="dailyEditCode" />
+                </div>
+
+                <div class="form-group">
+                    <label for="dailyEditName">Nombre del artículo *</label>
+                    <input type="text" id="dailyEditName" required />
+                </div>
+
+                <p id="dailyEditHint" style="font-size: 0.78rem; margin-bottom: 4px;"></p>
+
+                <div class="modal-actions-row">
+                    <button type="button" class="btn btn-outline" onclick="closeDailyEditModal()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de validación antes de exportar Pedido Diario -->
+    <div class="modal-backdrop" id="dailyExportModal">
+        <div class="modal">
+            <h3>⚠️ Revisión antes de exportar</h3>
+            <p>Se han detectado campos de Cajas o Unidades sin rellenar en el Pedido Diario:</p>
+            <div class="stat-box" id="dailyExportModalStats"></div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="goToDailyPending()">🔍 Ir a pendientes</button>
+                <button class="btn btn-warning" onclick="exportDailyExcel(true)">0️⃣ Rellenar vacíos a 0 y
+                    exportar</button>
+                <button class="btn btn-outline" onclick="exportDailyExcel(false)">📄 Exportar dejando vacíos en
+                    blanco</button>
+                <button class="btn btn-outline btn-ghost" onclick="closeDailyExportModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Ayuda -->
     <div class="modal-backdrop" id="helpModal">
         <div class="modal modal-lg">
@@ -274,7 +361,7 @@
                     <button type="button" class="btn btn-primary btn-sm" id="copyNovedadesBtn"
                         onclick="copyNovedades()">📋 Copiar novedades</button>
                 </div>
-                <textarea id="novedadesText" readonly rows="5"></textarea>
+                <textarea id="novedadesText" readonly rows="5" aria-label="Resumen de novedades para copiar"></textarea>
                 <small class="novedades-hint" id="copyFeedback"></small>
             </div>
 
@@ -292,6 +379,7 @@
     <script src="storage.js"></script>
     <script src="inventory.js"></script>
     <script src="conway.js"></script>
+    <script src="daily.js"></script>
     <script src="app.js"></script>
 </body>
 
