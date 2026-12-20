@@ -67,7 +67,7 @@ Pulsa **Usar solo en local** en la ventana de inicio de sesión. Podrás cargar 
    - Ir a revisar lo que falta (**Pendientes**).
    - Rellenar lo vacío con **0** y exportar.
    - Exportar dejando esas casillas en blanco.
-3. Si durante la sesión añadiste productos nuevos o cambiaste algún dato (como una ubicación o un coeficiente), te mostrará una lista rápida para que puedas avisar al responsable antes de continuar.
+3. Si durante la sesión añadiste productos nuevos o cambiaste algún dato (como una ubicación o un coeficiente), te mostrará una lista rápida antes de continuar; al pulsar el botón azul (**📋 Copiar novedades y avisar**) se copia **toda la lista automáticamente al portapapeles** para pegarla directamente en el aviso o mensaje.
 4. Al exportar, podrás guardar el archivo en el móvil o enviarlo directamente por WhatsApp o correo:
    - **Inventario Mensual:** `..._COMPLETADO.xlsx` / `..._COMPLETADO.pdf`.
    - **Pedido Conway:** `..._PEDIDO_CONWAY.xlsx` / `..._PEDIDO_CONWAY.pdf` (incluye la columna **Pedido recomendado**).
@@ -115,7 +115,7 @@ GestInv es una PWA estática servida sin paso de compilación (compatible con Gi
 - `daily.js`: lógica del módulo Pedido Diario y exportación diaria `.xlsx`.
 - `pdf-export.js`: generación de informes PDF con jsPDF y jspdf-autotable.
 - `app.js`: orquestador de navegación, modales globales, tema y barra rápida.
-- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v19`).
+- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v20`).
 
 Las librerías externas (SheetJS, jsPDF, jspdf-autotable y Firebase compat) se cargan desde CDN y quedan cacheadas para permitir su uso sin conexión tras la primera visita.
 

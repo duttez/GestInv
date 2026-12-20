@@ -5,6 +5,50 @@
  * la validación y exportación del Excel _COMPLETADO.xlsx y el resumen de novedades.
  */
 
+// Registra bajo qué filtro de ubicación el usuario eligió manualmente un chip en cada producto,
+// para respetar su selección sin sobrescribirla en re-renderizados mientras mantenga ese filtro.
+const manualLocationOverrides = new Map();
+let lastSyncedLocationFilter = "";
+
+/**
+ * Normaliza el valor actual del filtro de ubicación y limpia los overrides manuales
+ * cuando el usuario cambia de filtro.
+ * @returns {string} Filtro actual en minúsculas ("" si está en "Todos los lugares").
+ */
+function getCurrentLocationFilterKey() {
+  const filterEl = document.getElementById("locationFilter");
+  const filterKey = filterEl ? filterEl.value.trim().toLowerCase() : "";
+  if (filterKey !== lastSyncedLocationFilter) {
+    manualLocationOverrides.clear();
+    lastSyncedLocationFilter = filterKey;
+  }
+  return filterKey;
+}
+
+/**
+ * Devuelve la ubicación activa de un producto multi-ubicación.
+ * Si hay un filtro de ubicación específico activo y coincide con alguna de sus zonas,
+ * lo preselecciona salvo que el usuario haya cambiado de chip manualmente para ese filtro.
+ * @param {Object} product Producto de Inventario Mensual.
+ * @param {string[]} [locs] Lista de ubicaciones válidas del producto.
+ * @returns {string|null} Ubicación activa seleccionada.
+ */
+function getActiveProductLocation(product, locs = getProductLocations(product)) {
+  if (!product || !Array.isArray(locs) || locs.length === 0) return null;
+
+  const filterKey = getCurrentLocationFilterKey();
+  if (filterKey) {
+    const matchedLoc = locs.find((loc) => loc.toLowerCase() === filterKey);
+    if (matchedLoc && manualLocationOverrides.get(product.id) !== filterKey) {
+      return matchedLoc;
+    }
+  }
+
+  return product.activeLocation && locs.includes(product.activeLocation)
+    ? product.activeLocation
+    : locs[0];
+}
+
 // ==========================================
 // 1. LECTURA DEL EXCEL DE INVENTARIO
 // ==========================================
@@ -161,6 +205,7 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
     locationChanges: [],
   });
 
+  manualLocationOverrides.clear();
   initUI();
   return true;
 }
@@ -404,6 +449,7 @@ function renderProducts() {
     .trim();
   const family = document.getElementById("familyFilter").value;
   const locationFilter = document.getElementById("locationFilter").value;
+  getCurrentLocationFilterKey();
 
   const filtered = getInventoryProducts().filter((p) => {
     const status = getProductStatus(p);
@@ -449,11 +495,7 @@ function renderProducts() {
       const isMultiLoc =
         typeof isMultiLocationProduct === "function" && isMultiLocationProduct(p);
       const locs = isMultiLoc ? getProductLocations(p) : [];
-      const activeLoc = isMultiLoc
-        ? p.activeLocation && locs.includes(p.activeLocation)
-          ? p.activeLocation
-          : locs[0]
-        : null;
+      const activeLoc = isMultiLoc ? getActiveProductLocation(p, locs) : null;
 
       const locPillHtml = `<span class="loc-pill ${isUnassigned ? "unassigned" : ""}">📍 ${escapeHtml(locLabel)}${locLabel.toLowerCase() === "sin asignar" ? " · Nuevo" : ""}</span>`;
 
@@ -572,6 +614,12 @@ function selectProductLocation(prodId, locIdx) {
   const locs = getProductLocations(prod);
   if (!locs[locIdx]) return;
   prod.activeLocation = locs[locIdx];
+  const filterKey = getCurrentLocationFilterKey();
+  if (filterKey) {
+    manualLocationOverrides.set(prod.id, filterKey);
+  } else {
+    manualLocationOverrides.delete(prod.id);
+  }
   renderProducts();
 }
 
@@ -602,10 +650,8 @@ function updateValue(prodId, formatIdx, rawVal, silent = false) {
   if (isMultiLoc) {
     normalizeProductLocationCounts(prod);
     const locs = getProductLocations(prod);
-    activeLoc =
-      prod.activeLocation && locs.includes(prod.activeLocation)
-        ? prod.activeLocation
-        : locs[0];
+    activeLoc = getActiveProductLocation(prod, locs);
+    prod.activeLocation = activeLoc;
     if (!prod.countsByLocation[activeLoc]) {
       prod.countsByLocation[activeLoc] = prod.formats.map(() => null);
     }
@@ -690,10 +736,8 @@ function setAllZero(prodId) {
   if (typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod)) {
     normalizeProductLocationCounts(prod);
     const locs = getProductLocations(prod);
-    const activeLoc =
-      prod.activeLocation && locs.includes(prod.activeLocation)
-        ? prod.activeLocation
-        : locs[0];
+    const activeLoc = getActiveProductLocation(prod, locs);
+    prod.activeLocation = activeLoc;
     prod.countsByLocation[activeLoc] = prod.countsByLocation[activeLoc].map((v, idx) => {
       if (v === null || v === undefined) {
         if (typeof buildInventoryCountKey === "function") {
@@ -737,10 +781,8 @@ function clearProduct(prodId) {
   if (typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod)) {
     normalizeProductLocationCounts(prod);
     const locs = getProductLocations(prod);
-    const activeLoc =
-      prod.activeLocation && locs.includes(prod.activeLocation)
-        ? prod.activeLocation
-        : locs[0];
+    const activeLoc = getActiveProductLocation(prod, locs);
+    prod.activeLocation = activeLoc;
     prod.countsByLocation[activeLoc] = prod.formats.map((_, idx) => {
       if (typeof buildInventoryCountKey === "function") {
         countsPatch[buildInventoryCountKey(prod, idx, activeLoc, hasDup)] = null;

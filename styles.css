@@ -1088,6 +1088,14 @@ footer .btn {
   word-break: break-word;
 }
 
+.changes-review-note {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
 /* Modo Pedido Diario */
 .daily-toolbar {
   display: flex;

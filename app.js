@@ -11,6 +11,7 @@ let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
 let lastQuickTouchTime = 0;
 let toastTimer = null;
+let notifyBtnResetTimer = null;
 let pendingExportCallback = null;
 let pendingChangesReviewText = "";
 
@@ -267,9 +268,11 @@ function refreshAfterRemoteUpdate(targetMode) {
           }
           const locs = getProductLocations(p);
           const activeLoc =
-            p.activeLocation && locs.includes(p.activeLocation)
-              ? p.activeLocation
-              : locs[0];
+            typeof getActiveProductLocation === "function"
+              ? getActiveProductLocation(p, locs)
+              : p.activeLocation && locs.includes(p.activeLocation)
+                ? p.activeLocation
+                : locs[0];
           const chips = card.querySelectorAll(".multi-loc-chip");
           chips.forEach((chip, idx) => {
             const loc = locs[idx];
@@ -1343,7 +1346,7 @@ function detectCatalogChangesForMode(mode) {
       if (!match) {
         items.push({
           category: "new",
-          label: "No está en catalog.json",
+          label: "No está en el catálogo",
           detail: `${code} · ${name} (${locDisplay})`,
         });
         return;
@@ -1405,7 +1408,7 @@ function detectCatalogChangesForMode(mode) {
       if (!match) {
         items.push({
           category: "new",
-          label: "No está en catalog.json",
+          label: "No está en el catálogo",
           detail: `${code} · ${ing}`,
         });
         return;
@@ -1539,7 +1542,7 @@ function buildChangesReviewSummary(mode, detectedItems) {
       if (
         entry.label === "Coeficiente modificado" ||
         entry.label === "Coeficiente asignado" ||
-        entry.label === "No está en catalog.json" ||
+        entry.label === "No está en el catálogo" ||
         entry.label === "Sin código en catálogo"
       ) {
         return true;
@@ -1614,6 +1617,13 @@ function runExportWithChangesCheck(mode, format, exportCallback) {
   const feedbackEl = document.getElementById("changesReviewFeedback");
   if (feedbackEl) feedbackEl.textContent = "";
 
+  const notifyBtn = document.getElementById("changesReviewNotifyBtn");
+  if (notifyBtnResetTimer) {
+    clearTimeout(notifyBtnResetTimer);
+    notifyBtnResetTimer = null;
+  }
+  if (notifyBtn) notifyBtn.textContent = "📋 Copiar novedades y avisar";
+
   const modal = document.getElementById("changesReviewModal");
   if (modal) {
     modal.classList.add("show");
@@ -1629,20 +1639,29 @@ function runExportWithChangesCheck(mode, format, exportCallback) {
 async function handleNotifyDeveloperClick() {
   const textarea = document.getElementById("novedadesText");
   const reviewFeedback = document.getElementById("changesReviewFeedback");
+  const notifyBtn = document.getElementById("changesReviewNotifyBtn");
   const text = pendingChangesReviewText || buildNovedadesSummary();
   if (!text) return;
 
+  let copied = false;
   if (textarea) {
     textarea.value = text;
-    await copyNovedades();
+    copied = await copyNovedades();
   }
 
-  const copyFeedbackEl = document.getElementById("copyFeedback");
-  const msg =
-    (copyFeedbackEl && copyFeedbackEl.textContent) ||
-    "✅ Novedades copiadas al portapapeles para pegarlas en GitHub Issues.";
-  if (reviewFeedback) reviewFeedback.textContent = msg;
-  showToast(msg, 4500);
+  const msg = copied
+    ? "Lista copiada al portapapeles. Ya puedes pegarla en el formulario o mensaje de aviso."
+    : "No se pudo copiar automáticamente. Usa el icono ✉️ de arriba para copiar la lista manualmente.";
+  if (reviewFeedback) reviewFeedback.textContent = copied ? `✅ ${msg}` : `⚠️ ${msg}`;
+  if (notifyBtn && copied) {
+    notifyBtn.textContent = "✅ ¡Copiado al portapapeles!";
+    if (notifyBtnResetTimer) clearTimeout(notifyBtnResetTimer);
+    notifyBtnResetTimer = setTimeout(() => {
+      notifyBtn.textContent = "📋 Copiar novedades y avisar";
+      notifyBtnResetTimer = null;
+    }, 3500);
+  }
+  showToast(copied ? `✅ ${msg}` : `⚠️ ${msg}`, 4500);
 }
 
 /**
@@ -1667,14 +1686,14 @@ function closeChangesReviewModal() {
 
 /**
  * Copia al portapapeles el resumen de novedades con respaldo para navegadores sin Clipboard API.
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} true si el texto se copió al portapapeles.
  */
 async function copyNovedades() {
   const textarea = document.getElementById("novedadesText");
   const feedback = document.getElementById("copyFeedback");
-  if (!textarea) return;
+  if (!textarea) return false;
   const text = textarea.value;
-  if (!text) return;
+  if (!text) return false;
 
   const isConwayMode = activeView !== "daily" && state.mode === "conway";
   const successMsg = isConwayMode
@@ -1716,10 +1735,17 @@ async function copyNovedades() {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
+      if (feedback) feedback.textContent = successMsg;
+      return true;
     } else {
-      fallbackCopy();
+      const copied = fallbackCopy();
+      if (feedback) {
+        feedback.textContent = copied
+          ? successMsg
+          : "⚠️ Selecciona y copia el texto manualmente.";
+      }
+      return copied;
     }
-    if (feedback) feedback.textContent = successMsg;
   } catch (err) {
     const copied = fallbackCopy();
     if (feedback) {
@@ -1729,6 +1755,7 @@ async function copyNovedades() {
           ? "✅ Novedades copiadas al portapapeles."
           : "⚠️ Selecciona y copia el texto manualmente.";
     }
+    return copied;
   }
 }
 

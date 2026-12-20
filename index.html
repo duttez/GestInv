@@ -13,14 +13,20 @@
     <title>GestInv - Inventario y Pedidos Local</title>
     <link rel="manifest" href="manifest.json" />
     <!-- SheetJS para leer y escribir .xlsx en local -->
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <!-- jsPDF y jspdf-autotable para exportar informes PDF en local -->
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <!-- Firebase SDK compat v10.12.2 para autenticación y sincronización en tiempo real -->
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <!--suppress JSUnresolvedLibraryURL -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 
@@ -365,6 +371,9 @@
                         <li>Al acabar, pulsa el botón inferior <strong>Exportar Excel</strong> (verde) o
                             <strong>Exportar PDF</strong> (rojo). Si queda algo vacío podrás revisarlo antes, rellenar
                             con 0 o dejarlo en blanco, y después guardar o compartir el archivo por WhatsApp o correo.</li>
+                        <li>Si al exportar aparecen productos nuevos o cambiados, al pulsar el botón azul se copia
+                            <strong>toda la lista automáticamente al portapapeles</strong> para pegarla directamente
+                            en el aviso o mensaje.</li>
                     </ul>
                 </div>
             </div>
@@ -412,7 +421,7 @@
             <h3>🔔 Novedades y cambios detectados</h3>
             <p id="changesReviewDesc">
                 Antes de exportar en <strong id="changesReviewFormat">Excel</strong>, se han detectado productos nuevos
-                o modificados respecto a <code>catalog.json</code>:
+                o modificados respecto al catálogo:
             </p>
             <div class="stat-box" id="changesReviewStats"></div>
             <ul class="changes-review-list" id="changesReviewList"></ul>
@@ -420,7 +429,9 @@
             <div class="modal-actions" style="margin-top: 12px;">
                 <a class="btn btn-primary" id="changesReviewNotifyBtn"
                     href="https://github.com/duttez/GestInv/issues/new" target="_blank" rel="noopener noreferrer"
-                    onclick="handleNotifyDeveloperClick()">📣 Avisar al desarrollador</a>
+                    onclick="handleNotifyDeveloperClick()">📋 Copiar novedades y avisar</a>
+                <small class="changes-review-note">Al pulsarlo, se copian todos los artículos y cambios al
+                    portapapeles para que solo tengas que pegarlos en el mensaje.</small>
                 <button type="button" class="btn btn-success" id="changesReviewContinueBtn"
                     onclick="continueExportFromReview()">▶️ Continuar y exportar</button>
                 <button type="button" class="btn btn-outline btn-ghost"
