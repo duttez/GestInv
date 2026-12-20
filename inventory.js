@@ -1,0 +1,887 @@
+/**
+ * Módulo de Inventario Mensual (.xlsx).
+ * Gestiona la lectura del Excel de inventario, los filtros por familia/lugar/estado,
+ * el renderizado de tarjetas interactivas, el alta y edición de productos,
+ * la validación y exportación del Excel _COMPLETADO.xlsx y el resumen de novedades.
+ */
+
+// ==========================================
+// 1. LECTURA DEL EXCEL DE INVENTARIO
+// ==========================================
+
+/**
+ * Localiza dinámicamente la columna de ubicación en la cabecera del Excel
+ * tolerando variaciones de nombre ("Localización", "Ubicación", "Lugar") y tildes.
+ * @param {Array} headerRow Primera fila de la hoja de inventario.
+ * @returns {number} Índice de columna detectado (4 por defecto si no coincide ninguno).
+ */
+function detectLocationColIndex(headerRow) {
+  if (!Array.isArray(headerRow)) return 4;
+  for (let c = 0; c < Math.min(6, headerRow.length); c++) {
+    if (headerRow[c] === null || headerRow[c] === undefined) continue;
+    const normalized = String(headerRow[c])
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    if (/localiz|ubicac|lugar/.test(normalized)) {
+      return c;
+    }
+  }
+  return 4;
+}
+
+/**
+ * Parsea un libro Excel de Inventario Mensual, asigna ubicaciones desde el Excel o catalog.js
+ * y guarda una copia Base64 del libro original para respetar columnas y hojas intactas al exportar.
+ * @param {ArrayBuffer} arrayBuffer Contenido binario del archivo .xlsx.
+ * @param {string} fileName Nombre del archivo cargado.
+ */
+function parseInventoryWorkbook(arrayBuffer, fileName) {
+  const base64 = arrayBufferToBase64(arrayBuffer);
+  const workbook = XLSX.read(arrayBuffer, { type: "array" });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+
+  const rows = XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    defval: null,
+  });
+
+  if (rows.length < 2) {
+    alert("El archivo Excel parece estar vacío.");
+    return;
+  }
+
+  const locationColIndex = detectLocationColIndex(rows[0]);
+  const parsedProducts = [];
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    const code = row[0] !== null ? String(row[0]).trim() : "";
+    const name = row[1] !== null ? String(row[1]).trim() : "";
+    if (!code && !name) continue;
+
+    const family =
+      row[2] !== null && String(row[2]).trim() !== ""
+        ? String(row[2]).trim()
+        : "Sin familia";
+    const subFamily = row[3] !== null ? String(row[3]).trim() : "";
+
+    const excelLoc =
+      row[locationColIndex] !== null &&
+      row[locationColIndex] !== undefined
+        ? String(row[locationColIndex]).trim()
+        : "";
+
+    let location = "";
+    let isNewLocation = false;
+    if (excelLoc !== "") {
+      location = normalizeLocationString(excelLoc);
+    } else {
+      const defLoc = lookupDefaultLocation(code);
+      if (defLoc) {
+        location = defLoc;
+      } else {
+        location = "Sin asignar";
+        isNewLocation = true;
+      }
+    }
+
+    // Detecta dinámicamente parejas Cantidad (col 6, 8, 10...) + Unidad (col 7, 9, 11...).
+    const formats = [];
+    let maxOriginalFormatCol = 6;
+    for (let c = 6; c < row.length; c += 2) {
+      const unitLabel = row[c + 1];
+      if (unitLabel !== null && String(unitLabel).trim() !== "") {
+        const existingQty = row[c];
+        const parsedQty =
+          existingQty !== null && existingQty !== ""
+            ? Number(String(existingQty).replace(",", "."))
+            : null;
+        formats.push({
+          colIndex: c,
+          unit: String(unitLabel).trim(),
+          value: parsedQty !== null && !isNaN(parsedQty) ? parsedQty : null,
+        });
+        maxOriginalFormatCol = Math.max(maxOriginalFormatCol, c + 1);
+      }
+    }
+
+    parsedProducts.push({
+      id: `${code || "row"}_${r}`,
+      rowIndex: r,
+      code,
+      name,
+      family,
+      subFamily,
+      location,
+      isNewLocation,
+      locationModified: false,
+      isEdited: false,
+      isAdded: false,
+      maxOriginalFormatCol,
+      formats,
+    });
+  }
+
+  setState({
+    mode: "inventory",
+    fileName,
+    workbookBase64: base64,
+    sheetName: firstSheetName,
+    locationColIndex,
+    products: parsedProducts,
+    conwayItems: [],
+    statusFilter: "all",
+    openProductId: parsedProducts.length > 0 ? parsedProducts[0].id : null,
+    locationChanges: [],
+  });
+
+  initUI();
+}
+
+// ==========================================
+// 2. FILTROS, CONTADORES Y RENDERIZADO DE TARJETAS
+// ==========================================
+
+/**
+ * Rellena dinámicamente los desplegables de Familia y Lugar a partir de los productos cargados.
+ * Separa ubicaciones compuestas (" / ") para permitir filtrar por cada zona de forma individual.
+ */
+function populateInventoryFilters() {
+  const products = getInventoryProducts();
+  const familySelect = document.getElementById("familyFilter");
+  const prevFamily = familySelect.value;
+  const families = [
+    ...new Set(products.map((p) => p.family || "Sin familia")),
+  ].sort((a, b) => a.localeCompare(b, "es"));
+
+  familySelect.innerHTML = '<option value="">Todas las familias</option>';
+  families.forEach((fam) => {
+    const opt = document.createElement("option");
+    opt.value = fam;
+    opt.textContent = fam;
+    familySelect.appendChild(opt);
+  });
+  if (families.includes(prevFamily)) familySelect.value = prevFamily;
+
+  const familyDatalist = document.getElementById("familyDatalist");
+  if (familyDatalist) {
+    familyDatalist.innerHTML = families
+      .map((f) => `<option value="${escapeHtml(f)}"></option>`)
+      .join("");
+  }
+
+  const locationSelect = document.getElementById("locationFilter");
+  const prevLoc = locationSelect.value;
+  const locMap = new Map();
+  let hasUnassigned = false;
+
+  products.forEach((p) => {
+    const tokens = parseLocationTokens(p.location || "Sin asignar");
+    tokens.forEach((token) => {
+      if (token.toLowerCase() === "sin asignar") {
+        hasUnassigned = true;
+      } else if (!locMap.has(token.toLowerCase())) {
+        locMap.set(token.toLowerCase(), token);
+      }
+    });
+  });
+
+  const sortedLocations = [...locMap.values()].sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+  if (hasUnassigned) sortedLocations.push("Sin asignar");
+
+  locationSelect.innerHTML = '<option value="">Todos los lugares</option>';
+  sortedLocations.forEach((loc) => {
+    const opt = document.createElement("option");
+    opt.value = loc;
+    opt.textContent = loc;
+    locationSelect.appendChild(opt);
+  });
+  if (sortedLocations.includes(prevLoc)) locationSelect.value = prevLoc;
+}
+
+/**
+ * Calcula el estado real de conteo de un producto de inventario.
+ * Un producto solo pasa a "completed" si todas sus casillas de formato tienen número válido;
+ * si tiene alguna rellena y otra vacía queda en "partial" para seguir visible en Pendientes.
+ * @param {Object} product Producto de state.products.
+ * @returns {"pending"|"partial"|"completed"} Estado del producto.
+ */
+function getProductStatus(product) {
+  if (!product.formats || !product.formats.length) return "completed";
+  const filledCount = product.formats.filter(
+    (f) => f.value !== null && !isNaN(f.value),
+  ).length;
+  if (filledCount === 0) return "pending";
+  if (filledCount < product.formats.length) return "partial";
+  return "completed";
+}
+
+/**
+ * Actualiza los contadores de las pestañas Todos / Pendientes / Contados en Inventario.
+ */
+function updateCounters() {
+  const products = getInventoryProducts();
+  let pending = 0;
+  let done = 0;
+  products.forEach((p) => {
+    const st = getProductStatus(p);
+    if (st === "completed") done++;
+    else pending++; // pending y partial cuentan en Pendientes
+  });
+  document.getElementById("countAll").textContent = products.length;
+  document.getElementById("countPending").textContent = pending;
+  document.getElementById("countDone").textContent = done;
+}
+
+/**
+ * Devuelve el texto y la clase CSS del badge de progreso para una tarjeta de inventario.
+ * @param {"pending"|"partial"|"completed"} status Estado del producto.
+ * @param {number} filledFormats Formatos ya rellenados.
+ * @param {number} totalFormats Total de formatos del producto.
+ * @returns {{text: string, cls: string}} Etiqueta y clases CSS.
+ */
+function getBadgeInfo(status, filledFormats, totalFormats) {
+  if (status === "completed") {
+    return {
+      text: `✓ ${filledFormats}/${totalFormats}`,
+      cls: "badge ok",
+    };
+  }
+  if (status === "partial") {
+    return {
+      text: `⏳ ${filledFormats}/${totalFormats}`,
+      cls: "badge partial",
+    };
+  }
+  return {
+    text: `0/${totalFormats}`,
+    cls: "badge",
+  };
+}
+
+/**
+ * Renderiza el listado filtrado de tarjetas de Inventario Mensual.
+ */
+function renderProducts() {
+  const container = document.getElementById("appContent");
+  const query = document
+    .getElementById("searchInput")
+    .value.toLowerCase()
+    .trim();
+  const family = document.getElementById("familyFilter").value;
+  const locationFilter = document.getElementById("locationFilter").value;
+
+  const filtered = getInventoryProducts().filter((p) => {
+    const status = getProductStatus(p);
+    if (state.statusFilter === "pending" && status === "completed")
+      return false;
+    if (state.statusFilter === "done" && status !== "completed") return false;
+    if (family && p.family !== family) return false;
+    if (locationFilter) {
+      const tokens = parseLocationTokens(p.location || "Sin asignar");
+      if (
+        !tokens.some((t) => t.toLowerCase() === locationFilter.toLowerCase())
+      ) {
+        return false;
+      }
+    }
+    if (query) {
+      const matchName = p.name.toLowerCase().includes(query);
+      const matchCode = p.code.toLowerCase().includes(query);
+      if (!matchName && !matchCode) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state"><p>No hay productos que coincidan con el filtro actual.</p></div>`;
+    updateQuickBarVisibility();
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((p) => {
+      const status = getProductStatus(p);
+      const isOpen = state.openProductId === p.id;
+      const filledFormats = p.formats.filter(
+        (f) => f.value !== null && !isNaN(f.value),
+      ).length;
+      const badge = getBadgeInfo(status, filledFormats, p.formats.length);
+
+      const locLabel = p.location || "Sin asignar";
+      const isUnassigned =
+        locLabel.toLowerCase() === "sin asignar" || p.isNewLocation;
+      const locPillHtml = `<span class="loc-pill ${isUnassigned ? "unassigned" : ""}">📍 ${escapeHtml(locLabel)}${locLabel.toLowerCase() === "sin asignar" ? " · Nuevo" : ""}</span>`;
+
+      const inputsHtml = p.formats
+        .map(
+          (f, idx) => `
+      <div class="unit-field">
+        <label>${escapeHtml(f.unit)}</label>
+        <input
+          type="number"
+          inputmode="decimal"
+          step="any"
+          min="0"
+          placeholder="—"
+          value="${f.value !== null ? f.value : ""}"
+          onchange="updateValue('${p.id}', ${idx}, this.value)"
+          oninput="updateValue('${p.id}', ${idx}, this.value, true)"
+        />
+      </div>
+    `,
+        )
+        .join("");
+
+      return `
+      <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${p.id}">
+        <div class="card-header" onclick="toggleCard('${p.id}')">
+          <div class="prod-title-block">
+            <div class="prod-name">${escapeHtml(p.name)}</div>
+            <div class="prod-meta">
+              <span>Cód: ${escapeHtml(p.code || "—")} · ${escapeHtml(p.family)}</span>
+              ${locPillHtml}
+            </div>
+          </div>
+          <span class="${badge.cls}">${badge.text}</span>
+        </div>
+        <div class="card-body">
+          <div class="unit-grid">${inputsHtml}</div>
+          <div class="card-actions">
+            <button class="btn btn-outline btn-sm" onclick="openEditProductModal('${p.id}')">✏️ Editar</button>
+            <button class="btn btn-outline btn-sm" onclick="clearProduct('${p.id}')">Limpiar</button>
+            <button class="btn btn-primary btn-sm" onclick="setAllZero('${p.id}')">0️⃣ Marcar todo a 0</button>
+          </div>
+        </div>
+      </div>
+    `;
+    })
+    .join("");
+
+  updateQuickBarVisibility();
+}
+
+/**
+ * Abre o cierra el acordeón de una tarjeta de producto de inventario.
+ * @param {string} id Identificador del producto.
+ */
+function toggleCard(id) {
+  state.openProductId = state.openProductId === id ? null : id;
+  if (state.openProductId === null) {
+    lastFocusedInput = null;
+  }
+  renderProducts();
+}
+
+/**
+ * Actualiza el valor de un formato del producto y persiste el progreso.
+ * Con silent = true (durante oninput) actualiza solo la clase y badge de la tarjeta
+ * para evitar reconstruir el DOM y perder el foco mientras el usuario teclea.
+ * @param {string} prodId Identificador del producto.
+ * @param {number} formatIdx Índice del formato dentro de prod.formats.
+ * @param {string|number|null} rawVal Valor introducido.
+ * @param {boolean} [silent=false] Si es true, evita el re-renderizado completo.
+ */
+function updateValue(prodId, formatIdx, rawVal, silent = false) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod || !prod.formats[formatIdx]) return;
+
+  if (rawVal === "" || rawVal === null) {
+    prod.formats[formatIdx].value = null;
+  } else {
+    const num = parseFloat(String(rawVal).replace(",", "."));
+    prod.formats[formatIdx].value = isNaN(num) ? null : Math.max(0, num);
+  }
+
+  saveToStorage();
+  updateCounters();
+
+  if (!silent) {
+    renderProducts();
+  } else {
+    const card = document.getElementById(`card_${prodId}`);
+    if (card) {
+      const status = getProductStatus(prod);
+      card.className = `product-card ${status} open`;
+      const badgeEl = card.querySelector(".badge");
+      const filled = prod.formats.filter(
+        (f) => f.value !== null && !isNaN(f.value),
+      ).length;
+      const badge = getBadgeInfo(status, filled, prod.formats.length);
+      badgeEl.textContent = badge.text;
+      badgeEl.className = badge.cls;
+    }
+  }
+}
+
+/**
+ * Rellena con 0 únicamente las casillas vacías de un producto sin sobrescribir las ya contadas.
+ * @param {string} prodId Identificador del producto.
+ */
+function setAllZero(prodId) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod) return;
+  prod.formats.forEach((f) => {
+    if (f.value === null) f.value = 0;
+  });
+  saveToStorage();
+  updateCounters();
+  renderProducts();
+}
+
+/**
+ * Vacía todas las cantidades introducidas de un producto de inventario.
+ * @param {string} prodId Identificador del producto.
+ */
+function clearProduct(prodId) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod) return;
+  prod.formats.forEach((f) => (f.value = null));
+  saveToStorage();
+  updateCounters();
+  renderProducts();
+}
+
+// ==========================================
+// 3. AÑADIR Y EDITAR PRODUCTOS DE INVENTARIO
+// ==========================================
+
+/**
+ * Dibuja los chips de zonas estándar marcando las que coinciden con la ubicación actual.
+ * @param {string} currentLocationStr Cadena de ubicaciones actual del formulario.
+ */
+function renderLocationChips(currentLocationStr) {
+  const container = document.getElementById("locationChips");
+  const activeTokens = parseLocationTokens(currentLocationStr).map((t) =>
+    t.toLowerCase(),
+  );
+
+  container.innerHTML = STANDARD_LOCATIONS.map((loc) => {
+    const selected = activeTokens.includes(loc.toLowerCase());
+    return `<button type="button" class="loc-chip ${selected ? "selected" : ""}" onclick="toggleLocationChip('${loc}')">${escapeHtml(loc)}</button>`;
+  }).join("");
+}
+
+/**
+ * Activa o desactiva una zona estándar en el campo de ubicación manteniendo el separador " / ".
+ * @param {string} locName Nombre de la zona pulsada.
+ */
+function toggleLocationChip(locName) {
+  const input = document.getElementById("prodFormLocation");
+  let tokens = parseLocationTokens(input.value).filter(
+    (t) => t.toLowerCase() !== "sin asignar",
+  );
+  const idx = tokens.findIndex(
+    (t) => t.toLowerCase() === locName.toLowerCase(),
+  );
+  if (idx >= 0) {
+    tokens.splice(idx, 1);
+  } else {
+    tokens.push(locName);
+  }
+  input.value = tokens.join(" / ");
+  renderLocationChips(input.value);
+}
+
+/**
+ * Añade una fila editable de formato (unidad + cantidad opcional) en el modal de producto.
+ * @param {string} [unit=""] Nombre de la unidad (ej. "Unidad", "Caja").
+ * @param {string|number} [value=""] Cantidad inicial si existe.
+ */
+function addFormatRow(unit = "", value = "") {
+  const list = document.getElementById("formatsList");
+  const row = document.createElement("div");
+  row.className = "format-row";
+  row.innerHTML = `
+    <input type="text" class="fmt-unit" placeholder="Formato (ej: Unidad)" value="${escapeHtml(unit)}" required />
+    <input type="number" class="fmt-val" step="any" min="0" placeholder="Cant. (opcional)" value="${value !== null && value !== undefined ? value : ""}" />
+    <button type="button" class="btn btn-outline btn-sm" onclick="removeFormatRow(this)" title="Quitar formato">✕</button>
+  `;
+  list.appendChild(row);
+}
+
+/**
+ * Elimina una fila de formato asegurando que siempre quede al menos una en el producto.
+ * @param {HTMLButtonElement} btn Botón de borrado dentro de la fila.
+ */
+function removeFormatRow(btn) {
+  const list = document.getElementById("formatsList");
+  if (list.children.length <= 1) {
+    alert("El producto debe tener al menos un formato de conteo.");
+    return;
+  }
+  btn.closest(".format-row").remove();
+}
+
+/**
+ * Prepara y abre el modal para dar de alta un producto no listado en el Excel original.
+ */
+function openAddProductModal() {
+  document.getElementById("productModalTitle").textContent =
+    "➕ Añadir producto no listado";
+  document.getElementById("prodFormMode").value = "add";
+  document.getElementById("prodFormId").value = "";
+  document.getElementById("prodFormCode").value = "";
+  document.getElementById("prodFormName").value = "";
+  document.getElementById("prodFormFamily").value = "";
+  document.getElementById("prodFormSubFamily").value = "";
+  document.getElementById("prodFormLocation").value = "";
+  document.getElementById("prodFormSubmitBtn").textContent = "Añadir producto";
+
+  renderLocationChips("");
+  document.getElementById("formatsList").innerHTML = "";
+  addFormatRow("Unidad", "");
+
+  document.getElementById("prodFormLocation").oninput = function () {
+    renderLocationChips(this.value);
+  };
+
+  document.getElementById("productModal").classList.add("show");
+}
+
+/**
+ * Prepara y abre el modal con los datos actuales de un producto para editarlo.
+ * @param {string} prodId Identificador del producto.
+ */
+function openEditProductModal(prodId) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod) return;
+
+  document.getElementById("productModalTitle").textContent =
+    "✏️ Editar producto";
+  document.getElementById("prodFormMode").value = "edit";
+  document.getElementById("prodFormId").value = prod.id;
+  document.getElementById("prodFormCode").value = prod.code;
+  document.getElementById("prodFormName").value = prod.name;
+  document.getElementById("prodFormFamily").value =
+    prod.family === "Sin familia" ? "" : prod.family;
+  document.getElementById("prodFormSubFamily").value = prod.subFamily || "";
+  const locValue = prod.location === "Sin asignar" ? "" : prod.location || "";
+  document.getElementById("prodFormLocation").value = locValue;
+  document.getElementById("prodFormSubmitBtn").textContent =
+    "Guardar cambios";
+
+  renderLocationChips(locValue);
+  document.getElementById("prodFormLocation").oninput = function () {
+    renderLocationChips(this.value);
+  };
+
+  const list = document.getElementById("formatsList");
+  list.innerHTML = "";
+  if (prod.formats.length) {
+    prod.formats.forEach((f) =>
+      addFormatRow(f.unit, f.value !== null ? f.value : ""),
+    );
+  } else {
+    addFormatRow("Unidad", "");
+  }
+
+  document.getElementById("productModal").classList.add("show");
+}
+
+/**
+ * Cierra el modal de alta/edición de productos de inventario.
+ */
+function closeProductModal() {
+  document.getElementById("productModal").classList.remove("show");
+}
+
+/**
+ * Valida y guarda un producto nuevo o editado desde el formulario modal de Inventario.
+ * @param {SubmitEvent} e Evento submit del formulario.
+ */
+function saveProductForm(e) {
+  e.preventDefault();
+  const mode = document.getElementById("prodFormMode").value;
+  const prodId = document.getElementById("prodFormId").value;
+
+  const code = document.getElementById("prodFormCode").value.trim();
+  const name = document.getElementById("prodFormName").value.trim();
+  const familyRaw = document.getElementById("prodFormFamily").value.trim();
+  const family = familyRaw || "Sin familia";
+  const subFamily = document.getElementById("prodFormSubFamily").value.trim();
+  const locRaw = document.getElementById("prodFormLocation").value.trim();
+  const location = locRaw ? normalizeLocationString(locRaw) : "Sin asignar";
+
+  if (!code || !name) {
+    alert("El código y el nombre del producto son obligatorios.");
+    return;
+  }
+
+  const formatRows = [...document.querySelectorAll("#formatsList .format-row")];
+  const formats = [];
+  for (let i = 0; i < formatRows.length; i++) {
+    const unit = formatRows[i].querySelector(".fmt-unit").value.trim();
+    const valRaw = formatRows[i].querySelector(".fmt-val").value;
+    if (!unit) {
+      alert("Todos los formatos deben tener un nombre (ej: Unidad, Caja...).");
+      return;
+    }
+    const valNum =
+      valRaw === "" ? null : parseFloat(String(valRaw).replace(",", "."));
+    formats.push({
+      colIndex: 6 + i * 2,
+      unit,
+      value: valNum !== null && !isNaN(valNum) ? Math.max(0, valNum) : null,
+    });
+  }
+
+  if (mode === "edit") {
+    const prod = findInventoryProduct(prodId);
+    if (!prod) return;
+
+    if (
+      !prod.isAdded &&
+      !confirm(
+        `¿Confirmas guardar los cambios realizados en "${prod.name}" (Cód: ${prod.code})?`,
+      )
+    ) {
+      return;
+    }
+
+    const oldLocation = prod.location;
+    if (oldLocation !== location) {
+      prod.locationModified = true;
+      recordLocationChange(code, name, oldLocation, location, prod.isAdded);
+    }
+
+    prod.code = code;
+    prod.name = name;
+    prod.family = family;
+    prod.subFamily = subFamily;
+    prod.location = location;
+    prod.isNewLocation = location === "Sin asignar";
+    prod.formats = formats;
+    prod.isEdited = true;
+  } else {
+    const newId = `added_${Date.now()}`;
+    const newProd = {
+      id: newId,
+      rowIndex: null,
+      code,
+      name,
+      family,
+      subFamily,
+      location,
+      isNewLocation: location === "Sin asignar",
+      locationModified: location !== "Sin asignar",
+      isEdited: true,
+      isAdded: true,
+      maxOriginalFormatCol: 6,
+      formats,
+    };
+    state.products.push(newProd);
+    state.openProductId = newId;
+    recordLocationChange(code, name, "Nuevo producto", location, true);
+  }
+
+  saveToStorage();
+  populateInventoryFilters();
+  updateCounters();
+  closeProductModal();
+  renderProducts();
+}
+
+// ==========================================
+// 4. VALIDACIÓN Y EXPORTACIÓN EXCEL DE INVENTARIO
+// ==========================================
+
+/**
+ * Comprueba si quedan celdas vacías en el inventario antes de exportar;
+ * si no falta ninguna exporta directamente, y si hay huecos muestra el modal de confirmación.
+ */
+function checkBeforeExport() {
+  let untouchedProducts = 0;
+  let partialProducts = 0;
+  let emptyCellsTotal = 0;
+
+  getInventoryProducts().forEach((p) => {
+    const st = getProductStatus(p);
+    if (st === "pending") untouchedProducts++;
+    if (st === "partial") partialProducts++;
+    p.formats.forEach((f) => {
+      if (f.value === null) emptyCellsTotal++;
+    });
+  });
+
+  if (emptyCellsTotal === 0) {
+    exportExcel(false);
+    return;
+  }
+
+  document.getElementById("modalStats").innerHTML = `
+    <div>• <strong>${untouchedProducts}</strong> productos totalmente sin tocar.</div>
+    <div>• <strong>${partialProducts}</strong> productos con algún formato secundario vacío.</div>
+    <div style="margin-top:6px; color:var(--muted);">Total de celdas vacías: ${emptyCellsTotal}</div>
+  `;
+  document.getElementById("exportModal").classList.add("show");
+}
+
+/**
+ * Cierra el modal de revisión previo a la exportación de inventario.
+ */
+function closeModal() {
+  document.getElementById("exportModal").classList.remove("show");
+}
+
+/**
+ * Limpia filtros y lleva al usuario directamente a la pestaña de productos pendientes.
+ */
+function goToPending() {
+  closeModal();
+  document.getElementById("searchInput").value = "";
+  document.getElementById("familyFilter").value = "";
+  document.getElementById("locationFilter").value = "";
+  setStatusFilter("pending");
+}
+
+/**
+ * Reconstruye el libro Excel original desde Base64 y escribe las cantidades contadas,
+ * ubicaciones modificadas y productos nuevos para generar el archivo _COMPLETADO.xlsx.
+ * Se parte del libro original para conservar hojas secundarias, cabeceras y columnas ajenas al conteo.
+ * @param {boolean} fillZeros Si es true, rellena con 0 las celdas de cantidad vacías.
+ * @returns {Promise<void>}
+ */
+async function exportExcel(fillZeros) {
+  closeModal();
+
+  const products = getInventoryProducts();
+  const arrayBuffer = base64ToArrayBuffer(state.workbookBase64);
+  const workbook = XLSX.read(arrayBuffer, { type: "array" });
+  const worksheet = workbook.Sheets[state.sheetName];
+
+  const ref = worksheet["!ref"] || "A1";
+  const range = XLSX.utils.decode_range(ref);
+  let maxExistingRow = range.e.r;
+  products.forEach((p) => {
+    if (!p.isAdded && p.rowIndex !== null && p.rowIndex > maxExistingRow) {
+      maxExistingRow = p.rowIndex;
+    }
+  });
+  let nextAppendRow = maxExistingRow + 1;
+  const locCol =
+    typeof state.locationColIndex === "number" ? state.locationColIndex : 4;
+
+  products.forEach((p) => {
+    const targetRow = p.isAdded ? nextAppendRow++ : p.rowIndex;
+    if (targetRow > range.e.r) range.e.r = targetRow;
+
+    if (p.isAdded || p.isEdited) {
+      worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 0 })] = {
+        t: "s",
+        v: p.code,
+      };
+      worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 1 })] = {
+        t: "s",
+        v: p.name,
+      };
+      worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 2 })] = {
+        t: "s",
+        v: p.family,
+      };
+      if (p.subFamily) {
+        worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 3 })] = {
+          t: "s",
+          v: p.subFamily,
+        };
+      } else {
+        delete worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 3 })];
+      }
+    }
+
+    if (p.isAdded || p.isEdited || p.locationModified) {
+      const locAddr = XLSX.utils.encode_cell({ r: targetRow, c: locCol });
+      if (p.location && p.location !== "Sin asignar") {
+        worksheet[locAddr] = { t: "s", v: p.location };
+      } else if (p.isEdited) {
+        delete worksheet[locAddr];
+      }
+      if (locCol > range.e.c) range.e.c = locCol;
+    }
+
+    // Si se editaron los formatos de un producto existente, limpia las columnas previas
+    // para evitar que queden restos de formatos antiguos si se redujo su número.
+    if (p.isEdited && !p.isAdded) {
+      const maxClearCol = Math.max(
+        p.maxOriginalFormatCol || 6,
+        6 + p.formats.length * 2 + 1,
+      );
+      for (let c = 6; c <= maxClearCol; c++) {
+        delete worksheet[XLSX.utils.encode_cell({ r: targetRow, c })];
+      }
+    }
+
+    p.formats.forEach((f, idx) => {
+      const qtyCol = p.isAdded || p.isEdited ? 6 + idx * 2 : f.colIndex;
+      const unitCol = qtyCol + 1;
+
+      if (p.isAdded || p.isEdited) {
+        worksheet[XLSX.utils.encode_cell({ r: targetRow, c: unitCol })] = {
+          t: "s",
+          v: f.unit,
+        };
+      }
+
+      let finalVal = f.value;
+      if (finalVal === null && fillZeros) finalVal = 0;
+      if (finalVal !== null) {
+        worksheet[XLSX.utils.encode_cell({ r: targetRow, c: qtyCol })] = {
+          t: "n",
+          v: finalVal,
+        };
+      }
+
+      if (unitCol > range.e.c) range.e.c = unitCol;
+    });
+  });
+
+  worksheet["!ref"] = XLSX.utils.encode_range(range);
+
+  const outFileName =
+    state.fileName.replace(/\.xlsx?$/i, "") + "_COMPLETADO.xlsx";
+  await shareOrDownloadWorkbook(workbook, outFileName);
+}
+
+// ==========================================
+// 5. RESUMEN DE NOVEDADES SIN UBICACIÓN
+// ==========================================
+
+/**
+ * Genera el resumen textual con artículos sin lugar asignado y cambios de ubicación
+ * registrados en la sesión de Inventario para reportarlos en GitHub Issues.
+ * @returns {string} Texto formateado o cadena vacía si no hay novedades.
+ */
+function buildInventoryNovedadesSummary() {
+  const lines = [];
+  const products = getInventoryProducts();
+  if (!products.length) return "";
+
+  const unassigned = products.filter(
+    (p) => (p.location || "Sin asignar").toLowerCase() === "sin asignar",
+  );
+  if (unassigned.length) {
+    lines.push("Productos sin lugar asignado:");
+    unassigned.forEach((p) => {
+      lines.push(`- ${p.code || "S/C"} | ${p.name}`);
+    });
+  }
+
+  const locationChanges = getLocationChanges();
+  if (locationChanges.length) {
+    if (lines.length) lines.push("");
+    lines.push("Nuevos lugares asignados / añadidos en sesión:");
+    locationChanges.forEach((ch) => {
+      lines.push(
+        `- ${ch.code || "S/C"} | ${ch.name} -> ${ch.newLoc} (antes: ${ch.oldLoc})`,
+      );
+    });
+  }
+
+  return lines.join("\n");
+}

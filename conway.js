@@ -338,7 +338,7 @@ async function copyTextToClipboard(text) {
   tempTextarea.select();
   tempTextarea.setSelectionRange(0, tempTextarea.value.length);
 
-  let copied = false;
+  let copied;
   try {
     copied = document.execCommand("copy");
   } catch (err) {
