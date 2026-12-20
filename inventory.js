@@ -37,6 +37,21 @@ function detectLocationColIndex(headerRow) {
  * @param {string} fileName Nombre del archivo cargado.
  */
 function parseInventoryWorkbook(arrayBuffer, fileName) {
+  if (
+    typeof isFirebaseSyncActive === "function" &&
+    isFirebaseSyncActive() &&
+    ((typeof isCloudUploadLocked === "function" && isCloudUploadLocked("inventory")) ||
+      (state.mode === "inventory" && state.active === true))
+  ) {
+    if (typeof showToast === "function") {
+      showToast(
+        "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.",
+        5000,
+      );
+    }
+    return false;
+  }
+
   const base64 = arrayBufferToBase64(arrayBuffer);
   const workbook = XLSX.read(arrayBuffer, { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
@@ -126,8 +141,15 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
     });
   }
 
+  const sessionId =
+    typeof generateSyncSessionId === "function"
+      ? generateSyncSessionId("inv")
+      : `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
   setState({
     mode: "inventory",
+    active: true,
+    sessionId,
     fileName,
     workbookBase64: base64,
     sheetName: firstSheetName,
@@ -140,6 +162,7 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
   });
 
   initUI();
+  return true;
 }
 
 // ==========================================
@@ -206,20 +229,125 @@ function populateInventoryFilters() {
 }
 
 /**
+ * Devuelve cuántos slots de conteo tiene rellenados y totales un producto.
+ * En productos con 2+ ubicaciones cuenta cada pareja (ubicación, formato).
+ * @param {Object} product Producto de state.products.
+ * @returns {{filled: number, total: number}} Conteo de progreso.
+ */
+function getProductProgressCounts(product) {
+  const formats = Array.isArray(product?.formats) ? product.formats : [];
+  if (!formats.length) return { filled: 0, total: 0 };
+
+  if (typeof isMultiLocationProduct === "function" && isMultiLocationProduct(product)) {
+    const locs = getProductLocations(product);
+    let filled = 0;
+    const total = locs.length * formats.length;
+    locs.forEach((loc) => {
+      const arr = product.countsByLocation?.[loc] || [];
+      formats.forEach((_, idx) => {
+        const val = arr[idx];
+        if (val !== null && val !== undefined && !isNaN(val)) {
+          filled++;
+        }
+      });
+    });
+    return { filled, total };
+  }
+
+  const filled = formats.filter(
+    (f) => f.value !== null && f.value !== undefined && !isNaN(f.value),
+  ).length;
+  return { filled, total: formats.length };
+}
+
+/**
  * Calcula el estado real de conteo de un producto de inventario.
- * Un producto solo pasa a "completed" si todas sus casillas de formato tienen número válido;
- * si tiene alguna rellena y otra vacía queda en "partial" para seguir visible en Pendientes.
+ * Un producto solo pasa a "completed" si todas sus casillas de formato (y de todas sus
+ * ubicaciones si es multi-ubicación) tienen número válido; si tiene alguna rellena y otra
+ * vacía queda en "partial" para seguir visible en Pendientes.
  * @param {Object} product Producto de state.products.
  * @returns {"pending"|"partial"|"completed"} Estado del producto.
  */
 function getProductStatus(product) {
-  if (!product.formats || !product.formats.length) return "completed";
-  const filledCount = product.formats.filter(
-    (f) => f.value !== null && !isNaN(f.value),
-  ).length;
-  if (filledCount === 0) return "pending";
-  if (filledCount < product.formats.length) return "partial";
+  const { filled, total } = getProductProgressCounts(product);
+  if (total === 0) return "completed";
+  if (filled === 0) return "pending";
+  if (filled < total) return "partial";
   return "completed";
+}
+
+/**
+ * Calcula el estado de conteo de una ubicación concreta dentro de un producto multi-ubicación.
+ * @param {Object} product Producto multi-ubicación.
+ * @param {string} loc Nombre de la ubicación.
+ * @returns {"pending"|"partial"|"completed"} Estado individual de esa ubicación.
+ */
+function getLocationSlotStatus(product, loc) {
+  const formats = Array.isArray(product?.formats) ? product.formats : [];
+  if (!formats.length) return "completed";
+  const arr = product.countsByLocation?.[loc] || [];
+  let filled = 0;
+  formats.forEach((_, idx) => {
+    const val = arr[idx];
+    if (val !== null && val !== undefined && !isNaN(val)) filled++;
+  });
+  if (filled === 0) return "pending";
+  if (filled < formats.length) return "partial";
+  return "completed";
+}
+
+/**
+ * Genera el HTML del desglose por ubicación y suma total automática de un producto multi-ubicación.
+ * @param {Object} product Producto multi-ubicación.
+ * @returns {string} HTML listo para insertar en la tarjeta.
+ */
+function buildMultiLocationBreakdownHtml(product) {
+  const locs = getProductLocations(product);
+  const formats = Array.isArray(product.formats) ? product.formats : [];
+  if (locs.length < 2 || !formats.length) return "";
+
+  if (formats.length === 1) {
+    const totalVal = formats[0].value;
+    const parts = locs.map((loc) => {
+      const val = product.countsByLocation?.[loc]?.[0];
+      const display = val !== null && val !== undefined && !isNaN(val) ? val : "—";
+      return `<span class="breakdown-part"><strong>${escapeHtml(loc)}:</strong> ${escapeHtml(String(display))}</span>`;
+    });
+    const totalDisplay =
+      totalVal !== null && totalVal !== undefined && !isNaN(totalVal)
+        ? totalVal
+        : "—";
+    return `
+      <div class="multi-loc-breakdown" id="breakdown_${product.id}">
+        <div class="breakdown-row">
+          ${parts.join('<span class="breakdown-sep">|</span>')}
+          <span class="breakdown-total">→ Total: <strong>${escapeHtml(String(totalDisplay))}</strong></span>
+        </div>
+      </div>
+    `;
+  }
+
+  const rows = formats.map((f, fIdx) => {
+    const parts = locs.map((loc) => {
+      const val = product.countsByLocation?.[loc]?.[fIdx];
+      const display = val !== null && val !== undefined && !isNaN(val) ? val : "—";
+      return `<span class="breakdown-part"><strong>${escapeHtml(loc)}:</strong> ${escapeHtml(String(display))}</span>`;
+    });
+    const totalVal = f.value;
+    const totalDisplay =
+      totalVal !== null && totalVal !== undefined && !isNaN(totalVal)
+        ? totalVal
+        : "—";
+    return `
+      <div class="breakdown-row">
+        <span class="breakdown-unit">${escapeHtml(f.unit)}:</span>
+        ${parts.join('<span class="breakdown-sep">|</span>')}
+        <span class="breakdown-total">→ Total: <strong>${escapeHtml(String(totalDisplay))}</strong></span>
+      </div>
+    `;
+  });
+
+  return `<div class="multi-loc-breakdown" id="breakdown_${product.id}">${rows.join("")}</div>`;
 }
 
 /**
@@ -307,37 +435,88 @@ function renderProducts() {
 
   container.innerHTML = filtered
     .map((p) => {
+      if (typeof normalizeProductLocationCounts === "function") {
+        normalizeProductLocationCounts(p);
+      }
       const status = getProductStatus(p);
       const isOpen = state.openProductId === p.id;
-      const filledFormats = p.formats.filter(
-        (f) => f.value !== null && !isNaN(f.value),
-      ).length;
-      const badge = getBadgeInfo(status, filledFormats, p.formats.length);
+      const progress = getProductProgressCounts(p);
+      const badge = getBadgeInfo(status, progress.filled, progress.total);
 
       const locLabel = p.location || "Sin asignar";
       const isUnassigned =
         locLabel.toLowerCase() === "sin asignar" || p.isNewLocation;
+      const isMultiLoc =
+        typeof isMultiLocationProduct === "function" && isMultiLocationProduct(p);
+      const locs = isMultiLoc ? getProductLocations(p) : [];
+      const activeLoc = isMultiLoc
+        ? p.activeLocation && locs.includes(p.activeLocation)
+          ? p.activeLocation
+          : locs[0]
+        : null;
+
       const locPillHtml = `<span class="loc-pill ${isUnassigned ? "unassigned" : ""}">📍 ${escapeHtml(locLabel)}${locLabel.toLowerCase() === "sin asignar" ? " · Nuevo" : ""}</span>`;
 
+      const locSelectorHtml = isMultiLoc
+        ? `
+          <div class="multi-loc-selector" role="tablist" aria-label="Seleccionar ubicación de conteo">
+            ${locs
+              .map((loc, locIdx) => {
+                const slotStatus = getLocationSlotStatus(p, loc);
+                const isActive = loc === activeLoc;
+                const dot =
+                  slotStatus === "completed"
+                    ? "✓"
+                    : slotStatus === "partial"
+                      ? "•"
+                      : "";
+                return `<button
+                  type="button"
+                  role="tab"
+                  aria-selected="${isActive ? "true" : "false"}"
+                  class="multi-loc-chip status-${slotStatus} ${isActive ? "active" : ""}"
+                  onclick="selectProductLocation('${p.id}', ${locIdx})"
+                >${escapeHtml(loc)}${dot ? ` <span class="chip-mark">${dot}</span>` : ""}</button>`;
+              })
+              .join("")}
+          </div>
+        `
+        : "";
+
       const inputsHtml = p.formats
-        .map(
-          (f, idx) => `
+        .map((f, idx) => {
+          const inputVal = isMultiLoc
+            ? p.countsByLocation?.[activeLoc]?.[idx] ?? null
+            : f.value;
+          const labelText = isMultiLoc
+            ? `${f.unit} · ${activeLoc}`
+            : f.unit;
+          return `
       <div class="unit-field">
-        <label>${escapeHtml(f.unit)}</label>
+        <label>${escapeHtml(labelText)}</label>
         <input
           type="number"
           inputmode="decimal"
           step="any"
           min="0"
           placeholder="—"
-          value="${f.value !== null ? f.value : ""}"
+          value="${inputVal !== null && inputVal !== undefined ? inputVal : ""}"
           onchange="updateValue('${p.id}', ${idx}, this.value)"
           oninput="updateValue('${p.id}', ${idx}, this.value, true)"
         />
       </div>
-    `,
-        )
+    `;
+        })
         .join("");
+
+      const breakdownHtml = isMultiLoc
+        ? buildMultiLocationBreakdownHtml(p)
+        : "";
+
+      const clearBtnLabel = isMultiLoc ? "Limpiar zona" : "Limpiar";
+      const zeroBtnLabel = isMultiLoc
+        ? "0️⃣ Zona a 0"
+        : "0️⃣ Marcar todo a 0";
 
       return `
       <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${p.id}">
@@ -352,11 +531,13 @@ function renderProducts() {
           <span class="${badge.cls}">${badge.text}</span>
         </div>
         <div class="card-body">
+          ${locSelectorHtml}
           <div class="unit-grid">${inputsHtml}</div>
+          ${breakdownHtml}
           <div class="card-actions">
             <button class="btn btn-outline btn-sm" onclick="openEditProductModal('${p.id}')">✏️ Editar</button>
-            <button class="btn btn-outline btn-sm" onclick="clearProduct('${p.id}')">Limpiar</button>
-            <button class="btn btn-primary btn-sm" onclick="setAllZero('${p.id}')">0️⃣ Marcar todo a 0</button>
+            <button class="btn btn-outline btn-sm" onclick="clearProduct('${p.id}')">${clearBtnLabel}</button>
+            <button class="btn btn-primary btn-sm" onclick="setAllZero('${p.id}')">${zeroBtnLabel}</button>
           </div>
         </div>
       </div>
@@ -380,8 +561,24 @@ function toggleCard(id) {
 }
 
 /**
- * Actualiza el valor de un formato del producto y persiste el progreso.
- * Con silent = true (durante oninput) actualiza solo la clase y badge de la tarjeta
+ * Cambia la ubicación activa seleccionada en una tarjeta multi-ubicación
+ * para editar únicamente el conteo de esa zona sin afectar a las demás.
+ * @param {string} prodId Identificador del producto.
+ * @param {number} locIdx Índice dentro de getProductLocations(prod).
+ */
+function selectProductLocation(prodId, locIdx) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod) return;
+  const locs = getProductLocations(prod);
+  if (!locs[locIdx]) return;
+  prod.activeLocation = locs[locIdx];
+  renderProducts();
+}
+
+/**
+ * Actualiza el valor de un formato del producto (o de su ubicación activa si es multi-ubicación)
+ * y persiste el progreso de forma local y granular en Firestore.
+ * Con silent = true (durante oninput) actualiza solo la clase, badge, chips y desglose de la tarjeta
  * para evitar reconstruir el DOM y perder el foco mientras el usuario teclea.
  * @param {string} prodId Identificador del producto.
  * @param {number} formatIdx Índice del formato dentro de prod.formats.
@@ -392,14 +589,47 @@ function updateValue(prodId, formatIdx, rawVal, silent = false) {
   const prod = findInventoryProduct(prodId);
   if (!prod || !prod.formats[formatIdx]) return;
 
-  if (rawVal === "" || rawVal === null) {
-    prod.formats[formatIdx].value = null;
-  } else {
+  let parsedVal = null;
+  if (rawVal !== "" && rawVal !== null) {
     const num = parseFloat(String(rawVal).replace(",", "."));
-    prod.formats[formatIdx].value = isNaN(num) ? null : Math.max(0, num);
+    parsedVal = isNaN(num) ? null : Math.max(0, num);
   }
 
-  saveToStorage();
+  const isMultiLoc =
+    typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod);
+  let activeLoc = null;
+
+  if (isMultiLoc) {
+    normalizeProductLocationCounts(prod);
+    const locs = getProductLocations(prod);
+    activeLoc =
+      prod.activeLocation && locs.includes(prod.activeLocation)
+        ? prod.activeLocation
+        : locs[0];
+    if (!prod.countsByLocation[activeLoc]) {
+      prod.countsByLocation[activeLoc] = prod.formats.map(() => null);
+    }
+    prod.countsByLocation[activeLoc][formatIdx] = parsedVal;
+    recomputeMultiLocationTotals(prod);
+  } else {
+    prod.formats[formatIdx].value = parsedVal;
+  }
+
+  const dupCodes =
+    typeof findDuplicateProductCodes === "function"
+      ? findDuplicateProductCodes(getInventoryProducts())
+      : new Set();
+  const countKey =
+    typeof buildInventoryCountKey === "function"
+      ? buildInventoryCountKey(
+          prod,
+          formatIdx,
+          isMultiLoc ? activeLoc : null,
+          dupCodes.has(String(prod.code || "").trim()),
+        )
+      : undefined;
+
+  saveToStorage({ countKey, countValue: parsedVal });
   updateCounters();
 
   if (!silent) {
@@ -410,40 +640,123 @@ function updateValue(prodId, formatIdx, rawVal, silent = false) {
       const status = getProductStatus(prod);
       card.className = `product-card ${status} open`;
       const badgeEl = card.querySelector(".badge");
-      const filled = prod.formats.filter(
-        (f) => f.value !== null && !isNaN(f.value),
-      ).length;
-      const badge = getBadgeInfo(status, filled, prod.formats.length);
-      badgeEl.textContent = badge.text;
-      badgeEl.className = badge.cls;
+      const progress = getProductProgressCounts(prod);
+      const badge = getBadgeInfo(status, progress.filled, progress.total);
+      if (badgeEl) {
+        badgeEl.textContent = badge.text;
+        badgeEl.className = badge.cls;
+      }
+      if (isMultiLoc) {
+        const breakdownEl = document.getElementById(`breakdown_${prodId}`);
+        if (breakdownEl) {
+          breakdownEl.outerHTML = buildMultiLocationBreakdownHtml(prod);
+        }
+        const locs = getProductLocations(prod);
+        const chips = card.querySelectorAll(".multi-loc-chip");
+        chips.forEach((chip, idx) => {
+          const loc = locs[idx];
+          if (!loc) return;
+          const slotStatus = getLocationSlotStatus(prod, loc);
+          const isActive = loc === activeLoc;
+          chip.className = `multi-loc-chip status-${slotStatus} ${isActive ? "active" : ""}`;
+          const dot =
+            slotStatus === "completed"
+              ? "✓"
+              : slotStatus === "partial"
+                ? "•"
+                : "";
+          chip.innerHTML = `${escapeHtml(loc)}${dot ? ` <span class="chip-mark">${dot}</span>` : ""}`;
+        });
+      }
     }
   }
 }
 
 /**
- * Rellena con 0 únicamente las casillas vacías de un producto sin sobrescribir las ya contadas.
+ * Rellena con 0 únicamente las casillas vacías de un producto (o de la ubicación activa
+ * en productos multi-ubicación para no alterar el conteo de otros compañeros).
  * @param {string} prodId Identificador del producto.
  */
 function setAllZero(prodId) {
   const prod = findInventoryProduct(prodId);
   if (!prod) return;
-  prod.formats.forEach((f) => {
-    if (f.value === null) f.value = 0;
-  });
-  saveToStorage();
+  const dupCodes =
+    typeof findDuplicateProductCodes === "function"
+      ? findDuplicateProductCodes(getInventoryProducts())
+      : new Set();
+  const hasDup = dupCodes.has(String(prod.code || "").trim());
+  const countsPatch = {};
+
+  if (typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod)) {
+    normalizeProductLocationCounts(prod);
+    const locs = getProductLocations(prod);
+    const activeLoc =
+      prod.activeLocation && locs.includes(prod.activeLocation)
+        ? prod.activeLocation
+        : locs[0];
+    prod.countsByLocation[activeLoc] = prod.countsByLocation[activeLoc].map((v, idx) => {
+      if (v === null || v === undefined) {
+        if (typeof buildInventoryCountKey === "function") {
+          countsPatch[buildInventoryCountKey(prod, idx, activeLoc, hasDup)] = 0;
+        }
+        return 0;
+      }
+      return v;
+    });
+    recomputeMultiLocationTotals(prod);
+  } else {
+    prod.formats.forEach((f, idx) => {
+      if (f.value === null) {
+        f.value = 0;
+        if (typeof buildInventoryCountKey === "function") {
+          countsPatch[buildInventoryCountKey(prod, idx, null, hasDup)] = 0;
+        }
+      }
+    });
+  }
+  saveToStorage({ countsPatch });
   updateCounters();
   renderProducts();
 }
 
 /**
- * Vacía todas las cantidades introducidas de un producto de inventario.
+ * Vacía todas las cantidades introducidas de un producto (o solo las de la ubicación
+ * activa cuando el producto es multi-ubicación).
  * @param {string} prodId Identificador del producto.
  */
 function clearProduct(prodId) {
   const prod = findInventoryProduct(prodId);
   if (!prod) return;
-  prod.formats.forEach((f) => (f.value = null));
-  saveToStorage();
+  const dupCodes =
+    typeof findDuplicateProductCodes === "function"
+      ? findDuplicateProductCodes(getInventoryProducts())
+      : new Set();
+  const hasDup = dupCodes.has(String(prod.code || "").trim());
+  const countsPatch = {};
+
+  if (typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod)) {
+    normalizeProductLocationCounts(prod);
+    const locs = getProductLocations(prod);
+    const activeLoc =
+      prod.activeLocation && locs.includes(prod.activeLocation)
+        ? prod.activeLocation
+        : locs[0];
+    prod.countsByLocation[activeLoc] = prod.formats.map((_, idx) => {
+      if (typeof buildInventoryCountKey === "function") {
+        countsPatch[buildInventoryCountKey(prod, idx, activeLoc, hasDup)] = null;
+      }
+      return null;
+    });
+    recomputeMultiLocationTotals(prod);
+  } else {
+    prod.formats.forEach((f, idx) => {
+      f.value = null;
+      if (typeof buildInventoryCountKey === "function") {
+        countsPatch[buildInventoryCountKey(prod, idx, null, hasDup)] = null;
+      }
+    });
+  }
+  saveToStorage({ countsPatch });
   updateCounters();
   renderProducts();
 }
@@ -651,6 +964,10 @@ function saveProductForm(e) {
       recordLocationChange(code, name, oldLocation, location, prod.isAdded);
     }
 
+    const wasMultiLoc =
+      typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod);
+    const prevCountsByLocation = wasMultiLoc ? prod.countsByLocation : null;
+
     prod.code = code;
     prod.name = name;
     prod.family = family;
@@ -658,6 +975,17 @@ function saveProductForm(e) {
     prod.location = location;
     prod.isNewLocation = location === "Sin asignar";
     prod.formats = formats;
+    if (prevCountsByLocation) {
+      prod.countsByLocation = prevCountsByLocation;
+    }
+    if (typeof normalizeProductLocationCounts === "function") {
+      const nowMulti = isMultiLocationProduct(prod);
+      if (wasMultiLoc && nowMulti) {
+        normalizeProductLocationCounts(prod, false);
+      } else {
+        normalizeProductLocationCounts(prod, true);
+      }
+    }
     prod.isEdited = true;
   } else {
     const newId = `added_${Date.now()}`;
@@ -676,12 +1004,15 @@ function saveProductForm(e) {
       maxOriginalFormatCol: 6,
       formats,
     };
+    if (typeof normalizeProductLocationCounts === "function") {
+      normalizeProductLocationCounts(newProd, true);
+    }
     state.products.push(newProd);
     state.openProductId = newId;
     recordLocationChange(code, name, "Nuevo producto", location, true);
   }
 
-  saveToStorage();
+  saveToStorage({ metadataChanged: true });
   populateInventoryFilters();
   updateCounters();
   closeProductModal();
@@ -712,9 +1043,8 @@ function checkBeforeExport(format = "excel") {
     const st = getProductStatus(p);
     if (st === "pending") untouchedProducts++;
     if (st === "partial") partialProducts++;
-    p.formats.forEach((f) => {
-      if (f.value === null) emptyCellsTotal++;
-    });
+    const progress = getProductProgressCounts(p);
+    emptyCellsTotal += Math.max(0, progress.total - progress.filled);
   });
 
   if (emptyCellsTotal === 0) {
@@ -809,6 +1139,12 @@ async function exportExcel(fillZeros) {
     typeof state.locationColIndex === "number" ? state.locationColIndex : 4;
 
   products.forEach((p) => {
+    if (
+      typeof isMultiLocationProduct === "function" &&
+      isMultiLocationProduct(p)
+    ) {
+      normalizeProductLocationCounts(p);
+    }
     const targetRow = p.isAdded ? nextAppendRow++ : p.rowIndex;
     if (targetRow > range.e.r) range.e.r = targetRow;
 

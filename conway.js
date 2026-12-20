@@ -123,9 +123,31 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     return false;
   }
 
+  if (
+    typeof isFirebaseSyncActive === "function" &&
+    isFirebaseSyncActive() &&
+    ((typeof isCloudUploadLocked === "function" && isCloudUploadLocked("conway")) ||
+      (state.mode === "conway" && state.active === true))
+  ) {
+    if (typeof showToast === "function") {
+      showToast(
+        "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.",
+        5000,
+      );
+    }
+    return false;
+  }
+
+  const sessionId =
+    typeof generateSyncSessionId === "function"
+      ? generateSyncSessionId("conway")
+      : `conway_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
   state = {
     ...state,
     mode: "conway",
+    active: true,
+    sessionId,
     fileName,
     workbookBase64: "",
     sheetName: firstSheetName,
@@ -136,7 +158,7 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     locationChanges: [],
   };
 
-  saveToStorage();
+  saveToStorage({ fullOverwrite: true });
   initUI();
   return true;
 }
@@ -528,7 +550,7 @@ function updateConwayStock(itemId, rawVal, silent = false) {
     item.stockAlmacen = isNaN(num) ? null : Math.max(0, num);
   }
 
-  saveToStorage();
+  saveToStorage({ stockId: itemId, stockValue: item.stockAlmacen });
   updateConwayCounters();
 
   if (!silent) {
@@ -566,7 +588,7 @@ function clearConwayStock(itemId) {
   const item = state.conwayItems.find((i) => i.id === itemId);
   if (!item) return;
   item.stockAlmacen = null;
-  saveToStorage();
+  saveToStorage({ stockId: itemId, stockValue: null });
   updateConwayCounters();
   renderConwayProducts();
 }
@@ -643,7 +665,11 @@ function saveConwayEdit(e) {
   item.stockAlmacen = newStock;
   item.isEdited = true;
 
-  saveToStorage();
+  saveToStorage({
+    stockId: item.id,
+    stockValue: newStock,
+    metadataChanged: true,
+  });
   updateConwayCounters();
   closeConwayEditModal();
   renderConwayProducts();

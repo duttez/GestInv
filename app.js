@@ -27,6 +27,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     showHomeScreen();
   }
 
+  initFirebaseIntegration();
+
   // El fallo de registro del Service Worker se ignora para no bloquear entornos locales sin HTTPS.
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -158,6 +160,328 @@ function toggleTheme() {
 }
 
 // ==========================================
+// 1B. SINCRONIZACIÓN FIREBASE Y MODAL DE LOGIN
+// ==========================================
+
+const SYNC_STATUS_LABELS = {
+  sincronizado: "Sincronizado",
+  sincronizando: "Sincronizando...",
+  sin_conexion: "Sin conexión",
+  sin_sesion: "Iniciar sesión",
+  error: "Error sync",
+};
+
+/**
+ * Conecta firebase-sync.js con los handlers de storage.js y actualiza la vista actual
+ * al recibir cambios remotos en tiempo real (evitando perder el foco del input activo).
+ */
+function initFirebaseIntegration() {
+  if (typeof onFirebaseSyncStatusChange === "function") {
+    onFirebaseSyncStatusChange(updateSyncIndicatorUI);
+  }
+  if (typeof initFirebaseSync !== "function") return;
+
+  initFirebaseSync({
+    applyRemoteInventory: (remote, options) => {
+      const changed = applyRemoteInventoryData(remote, options);
+      if (!changed) return;
+      refreshAfterRemoteUpdate("inventory");
+    },
+    applyRemoteConway: (remote, options) => {
+      const changed = applyRemoteConwayData(remote, options);
+      if (!changed) return;
+      refreshAfterRemoteUpdate("conway");
+    },
+    applyRemoteDailyCounts: (counts) => {
+      applyRemoteDailyCountsData(counts);
+      if (activeView === "daily") {
+        refreshDailyViewPreservingFocus();
+      }
+    },
+    applyRemoteDailyCustom: (custom) => {
+      applyRemoteDailyCustomData(custom);
+      if (activeView === "daily") {
+        refreshDailyViewPreservingFocus();
+      }
+    },
+    onRemoteSessionLockChange: () => {
+      updateUploadLockUI();
+      if (activeView === "home") {
+        showHomeScreen();
+      }
+    },
+  });
+}
+
+/**
+ * Refresca la interfaz cuando llegan cambios remotos de Inventario o Conway.
+ * Si el usuario está escribiendo en un input numérico, evita reconstruir el DOM
+ * de esa tarjeta para no cerrar el teclado móvil.
+ * @param {"inventory"|"conway"} targetMode Modo del snapshot recibido.
+ */
+function refreshAfterRemoteUpdate(targetMode) {
+  if (activeView === "home") {
+    showHomeScreen();
+    return;
+  }
+  if (activeView !== targetMode) return;
+
+  if (!hasActiveSession()) {
+    showHomeScreen();
+    return;
+  }
+
+  const focusedEl = document.activeElement;
+  const isTypingNumber =
+    focusedEl &&
+    focusedEl.matches &&
+    focusedEl.matches("#appContent input[type='number']");
+
+  if (targetMode === "inventory") {
+    populateInventoryFilters();
+    updateCounters();
+    if (!isTypingNumber) {
+      renderProducts();
+    } else {
+      // Actualiza badges y desgloses sin perder el foco del input actual.
+      getInventoryProducts().forEach((p) => {
+        const card = document.getElementById(`card_${p.id}`);
+        if (!card) return;
+        const status = getProductStatus(p);
+        const isOpen = card.classList.contains("open");
+        card.className = `product-card ${status}${isOpen ? " open" : ""}`;
+        const badgeEl = card.querySelector(".badge");
+        if (badgeEl && typeof getProductProgressCounts === "function") {
+          const progress = getProductProgressCounts(p);
+          const badge = getBadgeInfo(status, progress.filled, progress.total);
+          badgeEl.textContent = badge.text;
+          badgeEl.className = badge.cls;
+        }
+        if (
+          typeof isMultiLocationProduct === "function" &&
+          isMultiLocationProduct(p)
+        ) {
+          const breakdownEl = document.getElementById(`breakdown_${p.id}`);
+          if (breakdownEl && typeof buildMultiLocationBreakdownHtml === "function") {
+            breakdownEl.outerHTML = buildMultiLocationBreakdownHtml(p);
+          }
+          const locs = getProductLocations(p);
+          const activeLoc =
+            p.activeLocation && locs.includes(p.activeLocation)
+              ? p.activeLocation
+              : locs[0];
+          const chips = card.querySelectorAll(".multi-loc-chip");
+          chips.forEach((chip, idx) => {
+            const loc = locs[idx];
+            if (!loc) return;
+            const slotStatus = getLocationSlotStatus(p, loc);
+            const dot =
+              slotStatus === "completed"
+                ? "✓"
+                : slotStatus === "partial"
+                  ? "•"
+                  : "";
+            chip.className = `multi-loc-chip status-${slotStatus} ${loc === activeLoc ? "active" : ""}`;
+            chip.innerHTML = `${escapeHtml(loc)}${dot ? ` <span class="chip-mark">${dot}</span>` : ""}`;
+          });
+        }
+      });
+    }
+  } else if (targetMode === "conway") {
+    updateConwayCounters();
+    if (!isTypingNumber) {
+      renderConwayProducts();
+    }
+  }
+}
+
+/**
+ * Refresca el listado de Pedido Diario tras un snapshot remoto intentando conservar
+ * el campo que el usuario pudiera estar editando.
+ */
+function refreshDailyViewPreservingFocus() {
+  const focusedEl = document.activeElement;
+  const focusedId =
+    focusedEl &&
+    focusedEl.matches &&
+    focusedEl.matches("#appContent input[type='number']")
+      ? focusedEl.id
+      : null;
+
+  if (typeof updateDailyCounters === "function") updateDailyCounters();
+  if (!focusedId && typeof renderDailyProducts === "function") {
+    renderDailyProducts();
+  }
+}
+
+/**
+ * Actualiza el texto, color y tooltip del indicador compacto de sincronización en cabecera.
+ * @param {{status: string, email: string, error: string, isAuthenticated: boolean}} info
+ */
+function updateSyncIndicatorUI(info) {
+  const btn = document.getElementById("syncStatusBtn");
+  const label = document.getElementById("syncStatusLabel");
+  if (!btn || !label) return;
+
+  const status = info?.status || "sin_sesion";
+  const text = SYNC_STATUS_LABELS[status] || "Iniciar sesión";
+  btn.className = `sync-pill status-${status}`;
+  label.textContent = text;
+
+  if (info?.isAuthenticated) {
+    btn.title = `${text} · ${info.email || "Sesión activa"}`;
+  } else if (info?.error) {
+    btn.title = info.error;
+  } else {
+    btn.title = "Pulsa para iniciar sesión y sincronizar en equipo";
+  }
+
+  const emailEl = document.getElementById("authConnectedEmail");
+  const stateEl = document.getElementById("authSyncStateText");
+  if (emailEl && info?.isAuthenticated) {
+    emailEl.textContent = info.email || "Usuario autenticado";
+  }
+  if (stateEl) {
+    stateEl.textContent = info?.error ? `${text} (${info.error})` : text;
+    stateEl.className = `auth-state-badge status-${status}`;
+  }
+}
+
+/**
+ * Abre el modal de inicio de sesión o de gestión de cuenta según exista sesión activa.
+ */
+function handleSyncButtonClick() {
+  openAuthModal();
+}
+
+/**
+ * Muestra #authModal en el panel correspondiente (login o sesión conectada).
+ */
+function openAuthModal() {
+  const modal = document.getElementById("authModal");
+  const loginPane = document.getElementById("authLoginPane");
+  const sessionPane = document.getElementById("authSessionPane");
+  const errEl = document.getElementById("authError");
+  if (!modal) return;
+
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+
+  const info =
+    typeof getFirebaseSyncInfo === "function"
+      ? getFirebaseSyncInfo()
+      : { isAuthenticated: false, status: "sin_sesion", email: "" };
+
+  if (info.isAuthenticated) {
+    if (loginPane) loginPane.style.display = "none";
+    if (sessionPane) sessionPane.style.display = "block";
+    updateSyncIndicatorUI(info);
+  } else {
+    if (loginPane) loginPane.style.display = "block";
+    if (sessionPane) sessionPane.style.display = "none";
+    const passInput = document.getElementById("authPassword");
+    if (passInput) passInput.value = "";
+  }
+
+  modal.classList.add("show");
+}
+
+/**
+ * Cierra #authModal.
+ */
+function closeAuthModal() {
+  const modal = document.getElementById("authModal");
+  if (modal) modal.classList.remove("show");
+}
+
+/**
+ * Permite continuar trabajando en modo 100 % local sin cuenta ni conexión.
+ */
+function useLocalOnlyMode() {
+  closeAuthModal();
+  showToast("Modo local activo. Tus datos se guardan en este dispositivo.", 3500);
+}
+
+/**
+ * Procesa el formulario de inicio de sesión con correo y contraseña en Firebase Auth.
+ * @param {SubmitEvent} e Evento submit del formulario `#authLoginForm`.
+ */
+async function handleAuthLoginSubmit(e) {
+  e.preventDefault();
+  const emailInput = document.getElementById("authEmail");
+  const passInput = document.getElementById("authPassword");
+  const errEl = document.getElementById("authError");
+  const submitBtn = document.getElementById("authSubmitBtn");
+
+  const email = emailInput ? emailInput.value.trim() : "";
+  const password = passInput ? passInput.value : "";
+
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Iniciando sesión...";
+  }
+
+  try {
+    await signInWithFirebase(email, password);
+    if (passInput) passInput.value = "";
+    closeAuthModal();
+    showToast("✅ Sesión iniciada. Sincronización en tiempo real activa.", 4000);
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent =
+        err?.message || "No se pudo iniciar sesión. Revisa tus credenciales.";
+      errEl.style.display = "block";
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Iniciar sesión";
+    }
+  }
+}
+
+/**
+ * Ejecuta una sincronización manual forzada desde Firestore.
+ */
+async function handleForceSync() {
+  const btn = document.getElementById("authForceSyncBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Sincronizando...";
+  }
+  try {
+    await forceFirebaseSync();
+    showToast("✅ Datos sincronizados con la nube.", 3500);
+  } catch (err) {
+    showToast("⚠️ No se pudo sincronizar ahora mismo. Revisa la conexión.", 4000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔄 Forzar sincronización";
+    }
+  }
+}
+
+/**
+ * Cierra la sesión actual de Firebase Auth conservando los datos locales.
+ */
+async function handleSignOut() {
+  try {
+    await signOutFromFirebase();
+    closeAuthModal();
+    showToast("Sesión cerrada. La app sigue funcionando en local.", 3500);
+  } catch (err) {
+    showToast("⚠️ No se pudo cerrar sesión.", 3500);
+  }
+}
+
+// ==========================================
 // 2. PANTALLA DE INICIO Y NAVEGACIÓN ENTRE MODOS
 // ==========================================
 
@@ -179,41 +503,103 @@ function showHomeScreen() {
   resetBtn.title = "Borrar sesión actual";
   resetBtn.style.display = hasActiveSession() ? "inline-flex" : "none";
 
-  const resumeHtml = hasActiveSession()
+  const isCloudAuth =
+    typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive();
+  const invLocked =
+    typeof isCloudUploadLocked === "function" && isCloudUploadLocked("inventory");
+  const conwayLocked =
+    typeof isCloudUploadLocked === "function" && isCloudUploadLocked("conway");
+  const invInfo =
+    typeof getRemoteSessionInfo === "function"
+      ? getRemoteSessionInfo("inventory")
+      : { active: false, fileName: "" };
+  const conwayInfo =
+    typeof getRemoteSessionInfo === "function"
+      ? getRemoteSessionInfo("conway")
+      : { active: false, fileName: "" };
+
+  const isActiveModeLockedInCloud =
+    (state.mode === "inventory" && invLocked) ||
+    (state.mode === "conway" && conwayLocked);
+  const showLocalResumeCard = hasActiveSession() && !isActiveModeLockedInCloud;
+
+  const resumeHtml = showLocalResumeCard
     ? `
     <div class="resume-card">
       <div class="resume-info">
         <strong>${state.mode === "conway" ? "🚚 Pedido Conway en curso" : "📦 Inventario en curso"}</strong>
         <span>${escapeHtml(state.fileName)}</span>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="resumeActiveSession()">▶️ Continuar</button>
+      <div class="resume-actions">
+        <button class="btn btn-primary btn-sm" onclick="resumeActiveSession()">▶️ Continuar</button>
+        ${
+          isCloudAuth && navigator.onLine !== false
+            ? `<button class="btn btn-outline btn-sm" onclick="openCloseSharedSessionModal('${state.mode === "conway" ? "conway" : "inventory"}')">🔒 Finalizar sesión compartida</button>`
+            : ""
+        }
+      </div>
     </div>
   `
     : "";
 
+  const lockBanners = [];
+  if (invLocked) {
+    lockBanners.push(`
+      <div class="cloud-lock-banner" id="cloudLockInventory">
+        <div class="cloud-lock-text">
+          <strong>🔒 Inventario Mensual activo en la nube</strong>
+          <span>Archivo activo: <em>${escapeHtml(invInfo.fileName || "Sin nombre")}</em>. La carga de un nuevo Excel está bloqueada hasta que se finalice la sesión actual.</span>
+        </div>
+        <div class="cloud-lock-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="handleJoinSharedSession('inventory')">🔗 Unirse a la sesión activa</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCloseSharedSessionModal('inventory')">🔒 Finalizar sesión compartida</button>
+        </div>
+      </div>
+    `);
+  }
+  if (conwayLocked) {
+    lockBanners.push(`
+      <div class="cloud-lock-banner" id="cloudLockConway">
+        <div class="cloud-lock-text">
+          <strong>🔒 Pedido Conway activo en la nube</strong>
+          <span>Archivo activo: <em>${escapeHtml(conwayInfo.fileName || "Sin nombre")}</em>. La carga de un nuevo Excel está bloqueada hasta que se finalice la sesión actual.</span>
+        </div>
+        <div class="cloud-lock-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="handleJoinSharedSession('conway')">🔗 Unirse a la sesión activa</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openCloseSharedSessionModal('conway')">🔒 Finalizar sesión compartida</button>
+        </div>
+      </div>
+    `);
+  }
+
   document.getElementById("appContent").innerHTML = `
     <div class="home-screen">
       ${resumeHtml}
+      ${lockBanners.join("")}
 
       <section class="home-hero">
-        <span class="home-badge">🔒 100 % Local y Offline</span>
+        <span class="home-badge">${isCloudAuth ? "☁️ Sincronización activa · Offline-first" : "🔒 100 % Local y Offline"}</span>
         <h1>GestInv</h1>
         <p>
           Control de inventario mensual, pedido Conway y pedido diario desde el móvil.
-          Tus datos se procesan y guardan exclusivamente en tu dispositivo.
+          Tus datos se guardan en el dispositivo y se sincronizan en equipo cuando inicias sesión.
         </p>
 
         <div class="mode-selector">
-          <button type="button" class="mode-btn inventory-btn" onclick="triggerFileSelect('inventory')">
-            <span class="mode-icon">📦</span>
-            <span class="mode-title">Cargar Inventario Mensual (.xlsx)</span>
-            <span class="mode-sub">Conteo por formatos, familias, lugares y exportación al Excel oficial.</span>
+          <button type="button" id="uploadInventoryBtn" class="mode-btn inventory-btn${invLocked ? " is-locked" : ""}"
+            ${invLocked ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}
+            onclick="triggerFileSelect('inventory')">
+            <span class="mode-icon">${invLocked ? "🔒" : "📦"}</span>
+            <span class="mode-title">${invLocked ? "Inventario activo en la nube" : "Cargar Inventario Mensual (.xlsx)"}</span>
+            <span class="mode-sub">${invLocked ? `Sesión activa: ${escapeHtml(invInfo.fileName || "Excel compartido")}. Únete o finalízala antes de subir otro.` : "Conteo por formatos, familias, lugares y exportación al Excel oficial."}</span>
           </button>
 
-          <button type="button" class="mode-btn conway-btn" onclick="triggerFileSelect('conway')">
-            <span class="mode-icon">🚚</span>
-            <span class="mode-title">Cargar Pedido Conway (.xlsx)</span>
-            <span class="mode-sub">Cálculo de necesidad / coeficiente frente a stock de almacén.</span>
+          <button type="button" id="uploadConwayBtn" class="mode-btn conway-btn${conwayLocked ? " is-locked" : ""}"
+            ${conwayLocked ? 'disabled aria-disabled="true"' : 'aria-disabled="false"'}
+            onclick="triggerFileSelect('conway')">
+            <span class="mode-icon">${conwayLocked ? "🔒" : "🚚"}</span>
+            <span class="mode-title">${conwayLocked ? "Conway activo en la nube" : "Cargar Pedido Conway (.xlsx)"}</span>
+            <span class="mode-sub">${conwayLocked ? `Sesión activa: ${escapeHtml(conwayInfo.fileName || "Excel compartido")}. Únete o finalízala antes de subir otro.` : "Cálculo de necesidad / coeficiente frente a stock de almacén."}</span>
           </button>
 
           <button type="button" class="mode-btn daily-btn" onclick="openDailyMode()">
@@ -236,6 +622,8 @@ function showHomeScreen() {
       </section>
     </div>
   `;
+
+  updateUploadLockUI();
 }
 
 /**
@@ -265,27 +653,280 @@ function openDailyMode() {
   initUI();
 }
 
+let pendingCloseSharedMode = null;
+
+const CLOUD_LOCK_TOAST_MSG =
+  "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.";
+
 /**
- * Abre el selector de archivos del sistema recordando el modo elegido ("inventory" o "conway").
+ * Sincroniza el estado visual y funcional (`disabled`, `aria-disabled`, clase `.is-locked`)
+ * de los botones de carga y del `<input type="file">` según el bloqueo activo en la nube.
+ */
+function updateUploadLockUI() {
+  const isCloudAuth =
+    typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive();
+  const invLocked =
+    isCloudAuth &&
+    typeof isCloudUploadLocked === "function" &&
+    isCloudUploadLocked("inventory");
+  const conwayLocked =
+    isCloudAuth &&
+    typeof isCloudUploadLocked === "function" &&
+    isCloudUploadLocked("conway");
+
+  const invBtn = document.getElementById("uploadInventoryBtn");
+  if (invBtn) {
+    invBtn.disabled = invLocked;
+    invBtn.setAttribute("aria-disabled", invLocked ? "true" : "false");
+    invBtn.classList.toggle("is-locked", invLocked);
+  }
+
+  const conwayBtn = document.getElementById("uploadConwayBtn");
+  if (conwayBtn) {
+    conwayBtn.disabled = conwayLocked;
+    conwayBtn.setAttribute("aria-disabled", conwayLocked ? "true" : "false");
+    conwayBtn.classList.toggle("is-locked", conwayLocked);
+  }
+
+  const fileInput = document.getElementById("fileInput");
+  if (fileInput) {
+    const bothLocked = invLocked && conwayLocked;
+    const activeTargetLocked =
+      (pendingUploadMode === "conway" && conwayLocked) ||
+      (pendingUploadMode === "inventory" && invLocked);
+    const shouldDisableInput = Boolean(bothLocked || (activeView === "home" && activeTargetLocked));
+    fileInput.disabled = shouldDisableInput;
+    fileInput.setAttribute("aria-disabled", shouldDisableInput ? "true" : "false");
+    if (shouldDisableInput) fileInput.value = "";
+  }
+}
+
+/**
+ * Comprueba localmente (antes incluso de consultar red) si existe una sesión sincronizada activa.
+ * @param {"inventory"|"conway"} mode Modo a comprobar.
+ * @returns {boolean} true si la subida debe bloquearse.
+ */
+function isUploadBlockedLocally(mode) {
+  if (typeof isFirebaseSyncActive !== "function" || !isFirebaseSyncActive()) {
+    return false;
+  }
+  if (typeof isCloudUploadLocked === "function" && isCloudUploadLocked(mode)) {
+    return true;
+  }
+  const localState = typeof getState === "function" ? getState() : state;
+  return Boolean(localState && localState.mode === mode && localState.active === true);
+}
+
+/**
+ * Comprueba localmente y en Firestore antes de abrir el selector si ya existe un Excel activo.
+ * Si está bloqueado, detiene la carga, limpia `#fileInput` y muestra el aviso de bloqueo.
  * @param {"inventory"|"conway"} mode Modo de trabajo que procesará el archivo.
  */
-function triggerFileSelect(mode) {
+async function triggerFileSelect(mode) {
   pendingUploadMode = mode;
-  document.getElementById("fileInput").click();
+  const fileInput = document.getElementById("fileInput");
+
+  if (isUploadBlockedLocally(mode)) {
+    if (fileInput) fileInput.value = "";
+    updateUploadLockUI();
+    if (activeView === "home") showHomeScreen();
+    showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+    return;
+  }
+
+  if (
+    typeof isFirebaseSyncActive === "function" &&
+    isFirebaseSyncActive() &&
+    typeof checkCloudSessionLockFromServer === "function"
+  ) {
+    try {
+      const check = await checkCloudSessionLockFromServer(mode);
+      if (check.locked) {
+        if (fileInput) fileInput.value = "";
+        updateUploadLockUI();
+        if (activeView === "home") showHomeScreen();
+        showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+        return;
+      }
+    } catch (err) {
+      console.warn("No se pudo comprobar bloqueo de sesión en servidor:", err);
+      if (isUploadBlockedLocally(mode)) {
+        if (fileInput) fileInput.value = "";
+        updateUploadLockUI();
+        showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+        return;
+      }
+    }
+  }
+
+  if (fileInput) {
+    fileInput.disabled = false;
+    fileInput.setAttribute("aria-disabled", "false");
+    fileInput.click();
+  }
+}
+
+/**
+ * Une el dispositivo actual a la sesión compartida activa en Firestore para el modo elegido.
+ * @param {"inventory"|"conway"} mode Modo al que unirse.
+ */
+async function handleJoinSharedSession(mode) {
+  if (typeof joinSharedCloudSession !== "function") return;
+  try {
+    showToast("Conectando con la sesión activa...", 2500);
+    const joined = await joinSharedCloudSession(mode);
+    if (!joined) {
+      showToast("ℹ️ La sesión compartida ya no está activa.", 3500);
+      showHomeScreen();
+      return;
+    }
+    activeView = mode;
+    initUI();
+    showToast("✅ Te has unido a la sesión compartida.", 3500);
+  } catch (err) {
+    showToast("⚠️ No se pudo cargar la sesión compartida. Revisa tu conexión.", 4000);
+  }
+}
+
+/**
+ * Abre el modal de confirmación para finalizar explícitamente una sesión compartida
+ * para todos los dispositivos.
+ * @param {"inventory"|"conway"} mode Modo cuya sesión se va a cerrar.
+ */
+function openCloseSharedSessionModal(mode) {
+  pendingCloseSharedMode = mode === "conway" ? "conway" : "inventory";
+  const modal = document.getElementById("closeSharedSessionModal");
+  const desc = document.getElementById("closeSharedSessionDesc");
+  const info =
+    typeof getRemoteSessionInfo === "function"
+      ? getRemoteSessionInfo(pendingCloseSharedMode)
+      : { fileName: "" };
+  const fileLabel = info.fileName || state.fileName || "el archivo actual";
+  const modeLabel =
+    pendingCloseSharedMode === "conway" ? "Pedido Conway" : "Inventario Mensual";
+
+  if (desc) {
+    desc.innerHTML = `¿Seguro que quieres finalizar la sesión compartida de <strong>${escapeHtml(modeLabel)}</strong> (<em>${escapeHtml(fileLabel)}</em>)? Se cerrará para <strong>todos los dispositivos</strong> y volverá a habilitarse la carga de un nuevo archivo Excel.`;
+  }
+  if (modal) modal.classList.add("show");
+}
+
+/**
+ * Cierra el modal de confirmación de finalización de sesión compartida.
+ */
+function closeSharedSessionModal() {
+  pendingCloseSharedMode = null;
+  const modal = document.getElementById("closeSharedSessionModal");
+  if (modal) modal.classList.remove("show");
+}
+
+/**
+ * Confirma y ejecuta el cierre explícito (`active: false`) en Firestore para todos los dispositivos.
+ */
+async function confirmCloseSharedSession() {
+  const mode = pendingCloseSharedMode || (state.mode === "conway" ? "conway" : "inventory");
+  const btn = document.getElementById("confirmCloseSharedBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Finalizando...";
+  }
+  try {
+    if (typeof closeSharedCloudSession === "function") {
+      await closeSharedCloudSession(mode);
+    } else {
+      clearStorageSession();
+    }
+    closeSharedSessionModal();
+    showHomeScreen();
+    showToast("✅ Sesión compartida finalizada. Ya puedes cargar un nuevo Excel.", 4000);
+  } catch (err) {
+    showToast("⚠️ No se pudo finalizar la sesión en la nube. Revisa tu conexión.", 4000);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔒 Sí, finalizar para todos";
+    }
+  }
 }
 
 /**
  * Lee el archivo .xlsx seleccionado en memoria y lo delega al parser del modo activo.
+ * Incluye una verificación rápida `get()` en Firestore para impedir cargas simultáneas.
  * @param {Event} e Evento change del input file.
  */
-function handleFileUpload(e) {
-  const file = e.target.files[0];
+async function handleFileUpload(e) {
+  const fileInput = e.target;
+  const file = fileInput.files && fileInput.files[0];
   if (!file) return;
 
+  const targetMode = pendingUploadMode;
+
+  if (isUploadBlockedLocally(targetMode)) {
+    fileInput.value = "";
+    updateUploadLockUI();
+    if (activeView === "home") showHomeScreen();
+    showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+    return;
+  }
+
+  if (
+    typeof isFirebaseSyncActive === "function" &&
+    isFirebaseSyncActive() &&
+    typeof checkCloudSessionLockFromServer === "function"
+  ) {
+    try {
+      const check = await checkCloudSessionLockFromServer(targetMode);
+      if (check.locked) {
+        fileInput.value = "";
+        updateUploadLockUI();
+        if (activeView === "home") showHomeScreen();
+        showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+        return;
+      }
+    } catch (err) {
+      console.warn("Error verificando bloqueo de sesión antes de parsear Excel:", err);
+      if (isUploadBlockedLocally(targetMode)) {
+        fileInput.value = "";
+        updateUploadLockUI();
+        showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+        return;
+      }
+    }
+  }
+
   const reader = new FileReader();
-  reader.onload = function (evt) {
+  reader.onload = async function (evt) {
     const arrayBuffer = evt.target.result;
-    if (pendingUploadMode === "conway") {
+
+    // Última comprobación justo antes de parsear y escribir en estado/Firestore.
+    if (
+      typeof isFirebaseSyncActive === "function" &&
+      isFirebaseSyncActive() &&
+      typeof checkCloudSessionLockFromServer === "function"
+    ) {
+      try {
+        const check = await checkCloudSessionLockFromServer(targetMode);
+        if (check.locked) {
+          fileInput.value = "";
+          updateUploadLockUI();
+          if (activeView === "home") showHomeScreen();
+          showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+          return;
+        }
+      } catch (err) {
+        console.warn("Error en segunda comprobación de bloqueo antes de parsear Excel:", err);
+      }
+    }
+
+    if (isUploadBlockedLocally(targetMode)) {
+      fileInput.value = "";
+      updateUploadLockUI();
+      if (activeView === "home") showHomeScreen();
+      showToast(CLOUD_LOCK_TOAST_MSG, 5000);
+      return;
+    }
+
+    if (targetMode === "conway") {
       parseConwayWorkbook(arrayBuffer, file.name);
     } else {
       parseInventoryWorkbook(arrayBuffer, file.name);
@@ -293,7 +934,7 @@ function handleFileUpload(e) {
   };
   reader.readAsArrayBuffer(file);
   // Se limpia el valor para permitir recargar exactamente el mismo archivo si el usuario lo desea.
-  e.target.value = "";
+  fileInput.value = "";
 }
 
 /**
@@ -470,6 +1111,15 @@ function handleFooterExport(format = "excel") {
 function resetInventory() {
   if (activeView === "daily") {
     clearDailyCounts();
+    return;
+  }
+  if (
+    typeof isFirebaseSyncActive === "function" &&
+    isFirebaseSyncActive() &&
+    navigator.onLine !== false &&
+    (state.mode === "inventory" || state.mode === "conway")
+  ) {
+    openCloseSharedSessionModal(state.mode);
     return;
   }
   const msg =

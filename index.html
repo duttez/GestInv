@@ -18,6 +18,10 @@
     <!-- jsPDF y jspdf-autotable para exportar informes PDF en local -->
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+    <!-- Firebase SDK compat v10.12.2 para autenticación y sincronización en tiempo real -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 
 <body>
@@ -29,6 +33,12 @@
                 <span class="mode-pill" id="modeBadge" style="display:none;"></span>
             </div>
             <div class="header-actions">
+                <button class="sync-pill status-sin_sesion" id="syncStatusBtn" type="button"
+                    onclick="handleSyncButtonClick()" title="Estado de sincronización"
+                    aria-label="Estado de sincronización">
+                    <span class="sync-dot" aria-hidden="true"></span>
+                    <span class="sync-label" id="syncStatusLabel">Iniciar sesión</span>
+                </button>
                 <button class="btn btn-outline btn-sm" id="homeBtn" style="display:none;" onclick="goToHomeScreen()"
                     title="Volver a inicio / cambiar archivo">🏠 Inicio</button>
                 <button class="btn btn-primary btn-sm" id="addProductBtn" style="display:none;"
@@ -418,9 +428,77 @@
         </div>
     </div>
 
+    <!-- Modal de autenticación y estado de sincronización (Firebase) -->
+    <div class="modal-backdrop" id="authModal">
+        <div class="modal">
+            <div id="authLoginPane">
+                <h3>☁️ Sincronización en equipo</h3>
+                <p>
+                    Inicia sesión para compartir conteos y pedidos en tiempo real con tu equipo.
+                    Si no tienes red o prefieres trabajar sin cuenta, puedes seguir en local.
+                </p>
+                <form id="authLoginForm" onsubmit="handleAuthLoginSubmit(event)">
+                    <div class="form-group">
+                        <label for="authEmail">Correo electrónico</label>
+                        <input type="email" id="authEmail" autocomplete="username" required
+                            placeholder="equipo@ejemplo.com" />
+                    </div>
+                    <div class="form-group">
+                        <label for="authPassword">Contraseña</label>
+                        <input type="password" id="authPassword" autocomplete="current-password" required
+                            placeholder="Introduce tu contraseña" />
+                    </div>
+                    <div class="auth-error" id="authError" role="alert" style="display:none;"></div>
+                    <div class="modal-actions" style="margin-top: 12px;">
+                        <button type="submit" class="btn btn-primary" id="authSubmitBtn">Iniciar sesión</button>
+                        <button type="button" class="btn btn-outline" onclick="useLocalOnlyMode()">Usar solo en local</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="authSessionPane" style="display:none;">
+                <h3>☁️ Cuenta conectada</h3>
+                <div class="stat-box auth-session-box">
+                    <div class="auth-session-row">
+                        <span class="auth-session-label">Usuario:</span>
+                        <strong id="authConnectedEmail">—</strong>
+                    </div>
+                    <div class="auth-session-row">
+                        <span class="auth-session-label">Estado:</span>
+                        <span id="authSyncStateText" class="auth-state-badge">—</span>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-primary" id="authForceSyncBtn"
+                        onclick="handleForceSync()">🔄 Forzar sincronización</button>
+                    <button type="button" class="btn btn-danger" onclick="handleSignOut()">🚪 Cerrar sesión</button>
+                    <button type="button" class="btn btn-outline btn-ghost" onclick="closeAuthModal()">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de confirmación para finalizar una sesión compartida para todos los dispositivos -->
+    <div class="modal-backdrop" id="closeSharedSessionModal">
+        <div class="modal">
+            <h3>🔒 Finalizar sesión compartida</h3>
+            <p id="closeSharedSessionDesc">
+                ¿Seguro que quieres finalizar la sesión compartida? Se cerrará para <strong>todos los dispositivos</strong>
+                y volverá a habilitarse la carga de un nuevo archivo Excel.
+            </p>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-danger" id="confirmCloseSharedBtn"
+                    onclick="confirmCloseSharedSession()">🔒 Sí, finalizar para todos</button>
+                <button type="button" class="btn btn-outline btn-ghost"
+                    onclick="closeSharedSessionModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toastNotification" class="toast-notification" role="status" aria-live="polite"></div>
 
     <script src="catalog.js"></script>
+    <script src="firebase-sync.js"></script>
     <script src="storage.js"></script>
     <script src="inventory.js"></script>
     <script src="conway.js"></script>

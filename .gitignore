@@ -1,2 +1,4 @@
 .idea
 PLAN_FASES.txt
+CREDENCIALES_FIREBASE.local.txt
+*.local.txt

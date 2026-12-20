@@ -11,6 +11,7 @@ const LEGACY_STORAGE_KEY = "gestinv_inventario_v1";
 const THEME_KEY = "gestinv_theme_v1";
 const DAILY_COUNTS_KEY = "gestinv_daily_counts_v1";
 const DAILY_CUSTOM_KEY = "gestinv_daily_custom_v1";
+const PENDING_LOCAL_SYNC_KEY = "gestinv_pending_local_sync";
 
 // Estado global en memoria compartido entre los módulos de la aplicación.
 let state = createEmptyState();
@@ -22,6 +23,8 @@ let state = createEmptyState();
 function createEmptyState() {
   return {
     mode: null, // 'inventory' | 'conway'
+    active: false,
+    sessionId: null,
     fileName: "",
     workbookBase64: "",
     sheetName: "Sheet1",
@@ -32,6 +35,199 @@ function createEmptyState() {
     openProductId: null,
     locationChanges: [],
   };
+}
+
+/**
+ * Crea la estructura vacía del flag persistente de cambios locales pendientes.
+ * Guarda tanto los booleanos por módulo como las claves concretas modificadas
+ * para fusionar sin sobrescribir cambios de otros compañeros en ubicaciones o productos distintos.
+ * @returns {Object}
+ */
+function createEmptyPendingLocalSync() {
+  return {
+    pending: false,
+    inventory: false,
+    conway: false,
+    daily: false,
+    inventoryCounts: {},
+    inventoryMetaDirty: false,
+    conwayStocks: {},
+    conwayMetaDirty: false,
+    dailyCounts: {},
+    dailyCustomDirty: false,
+    updatedAt: null,
+  };
+}
+
+/**
+ * Lee el flag persistente `gestinv_pending_local_sync` desde localStorage.
+ * @returns {Object} Estructura normalizada de cambios locales pendientes.
+ */
+function loadPendingLocalSync() {
+  const fallback = createEmptyPendingLocalSync();
+  try {
+    const raw = localStorage.getItem(PENDING_LOCAL_SYNC_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return fallback;
+    }
+    const inventory = Boolean(parsed.inventory);
+    const conway = Boolean(parsed.conway);
+    const daily = Boolean(parsed.daily);
+    return {
+      pending: Boolean(parsed.pending || inventory || conway || daily),
+      inventory,
+      conway,
+      daily,
+      inventoryCounts:
+        parsed.inventoryCounts &&
+        typeof parsed.inventoryCounts === "object" &&
+        !Array.isArray(parsed.inventoryCounts)
+          ? parsed.inventoryCounts
+          : {},
+      inventoryMetaDirty: Boolean(parsed.inventoryMetaDirty),
+      conwayStocks:
+        parsed.conwayStocks &&
+        typeof parsed.conwayStocks === "object" &&
+        !Array.isArray(parsed.conwayStocks)
+          ? parsed.conwayStocks
+          : {},
+      conwayMetaDirty: Boolean(parsed.conwayMetaDirty),
+      dailyCounts:
+        parsed.dailyCounts &&
+        typeof parsed.dailyCounts === "object" &&
+        !Array.isArray(parsed.dailyCounts)
+          ? parsed.dailyCounts
+          : {},
+      dailyCustomDirty: Boolean(parsed.dailyCustomDirty),
+      updatedAt: parsed.updatedAt || null,
+    };
+  } catch (err) {
+    console.warn("Error leyendo gestinv_pending_local_sync:", err);
+    return fallback;
+  }
+}
+
+/**
+ * Persiste el estado del flag `gestinv_pending_local_sync` en localStorage.
+ * @param {Object} flag Estado actualizado.
+ */
+function savePendingLocalSync(flag) {
+  const normalized = {
+    ...createEmptyPendingLocalSync(),
+    ...(flag || {}),
+  };
+  normalized.pending = Boolean(
+    normalized.inventory || normalized.conway || normalized.daily,
+  );
+  try {
+    localStorage.setItem(PENDING_LOCAL_SYNC_KEY, JSON.stringify(normalized));
+  } catch (err) {
+    console.warn("Error guardando gestinv_pending_local_sync:", err);
+  }
+}
+
+/**
+ * Indica si existen cambios locales pendientes de fusionar con Firestore.
+ * @returns {boolean}
+ */
+function hasPendingLocalSync() {
+  const flag = loadPendingLocalSync();
+  return Boolean(flag.pending || flag.inventory || flag.conway || flag.daily);
+}
+
+/**
+ * Marca un área como pendiente de sincronización local cuando el usuario edita
+ * sin sesión activa en Firebase. No se usa en modo avión con sesión ya iniciada
+ * porque Firestore gestiona esa cola offline de forma nativa.
+ * @param {"inventory"|"conway"|"daily"} area Área modificada.
+ * @param {Object} [details={}] Detalles granulares opcionales (claves/valores modificados).
+ */
+function markPendingLocalSync(area, details = {}) {
+  if (typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote()) {
+    return;
+  }
+  // Si ya hay sesión iniciada en Firebase (aunque esté offline/modo avión),
+  // Firestore cola las escrituras automáticamente.
+  if (typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive()) {
+    return;
+  }
+
+  const flag = loadPendingLocalSync();
+  if (area === "inventory") {
+    flag.inventory = true;
+    if (details.countKey) {
+      flag.inventoryCounts[details.countKey] =
+        details.countValue !== undefined ? details.countValue : null;
+    }
+    if (details.countsPatch && typeof details.countsPatch === "object") {
+      Object.assign(flag.inventoryCounts, details.countsPatch);
+    }
+    if (details.metadataChanged) {
+      flag.inventoryMetaDirty = true;
+    }
+  } else if (area === "conway") {
+    flag.conway = true;
+    if (details.stockId) {
+      flag.conwayStocks[details.stockId] =
+        details.stockValue !== undefined ? details.stockValue : null;
+    }
+    if (details.stocksPatch && typeof details.stocksPatch === "object") {
+      Object.assign(flag.conwayStocks, details.stocksPatch);
+    }
+    if (details.metadataChanged) {
+      flag.conwayMetaDirty = true;
+    }
+  } else if (area === "daily") {
+    flag.daily = true;
+    if (details.deletedCode) {
+      flag.dailyCounts[details.deletedCode] = "__DELETE__";
+    } else if (details.changedCode) {
+      flag.dailyCounts[details.changedCode] = details.countEntry || {
+        cajas: null,
+        unidades: null,
+      };
+    } else if (details.countsPatch && typeof details.countsPatch === "object") {
+      Object.assign(flag.dailyCounts, details.countsPatch);
+    }
+    if (details.customDirty) {
+      flag.dailyCustomDirty = true;
+    }
+  } else {
+    return;
+  }
+
+  flag.updatedAt = new Date().toISOString();
+  savePendingLocalSync(flag);
+}
+
+/**
+ * Limpia el flag de cambios locales pendientes para un área concreta o para todas.
+ * @param {"inventory"|"conway"|"daily"|null} [area=null] Área a limpiar; null limpia todo.
+ */
+function clearPendingLocalSync(area = null) {
+  if (!area) {
+    savePendingLocalSync(createEmptyPendingLocalSync());
+    return;
+  }
+  const flag = loadPendingLocalSync();
+  if (area === "inventory") {
+    flag.inventory = false;
+    flag.inventoryCounts = {};
+    flag.inventoryMetaDirty = false;
+  } else if (area === "conway") {
+    flag.conway = false;
+    flag.conwayStocks = {};
+    flag.conwayMetaDirty = false;
+  } else if (area === "daily") {
+    flag.daily = false;
+    flag.dailyCounts = {};
+    flag.dailyCustomDirty = false;
+  }
+  flag.pending = Boolean(flag.inventory || flag.conway || flag.daily);
+  flag.updatedAt = flag.pending ? new Date().toISOString() : null;
+  savePendingLocalSync(flag);
 }
 
 /**
@@ -50,7 +246,10 @@ function getState() {
  */
 function setState(nextState) {
   state = { ...createEmptyState(), ...nextState };
-  saveToStorage();
+  if (Array.isArray(state.products)) {
+    state.products.forEach((p) => normalizeProductLocationCounts(p));
+  }
+  saveToStorage({ fullOverwrite: true });
   return state;
 }
 
@@ -72,8 +271,57 @@ function hasActiveSession() {
 
 /**
  * Persiste el estado actual en localStorage para sobrevivir cierres accidentales o falta de red.
+ * - Si Firebase tiene sesión iniciada (incluso en modo avión), replica mediante Firestore.
+ * - Si NO hay sesión iniciada y se modificó un conteo/dato, marca `gestinv_pending_local_sync`.
+ * @param {{fullOverwrite?: boolean, metadataChanged?: boolean, countKey?: string, countValue?: number|null, countsPatch?: Object, stockId?: string, stockValue?: number|null, stocksPatch?: Object, skipPendingFlag?: boolean}} [syncOptions={}]
  */
-function saveToStorage() {
+function saveToStorage(syncOptions = {}) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn("Error guardando en localStorage:", err);
+  }
+
+  const isRemote =
+    typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
+  if (isRemote) return;
+
+  const isActive =
+    typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive();
+
+  if (isActive) {
+    if (typeof syncSessionStateToFirebase === "function") {
+      syncSessionStateToFirebase(state, syncOptions);
+    }
+    return;
+  }
+
+  if (syncOptions.skipPendingFlag || !state.mode) return;
+
+  if (state.mode === "inventory") {
+    const hasCountChange = Boolean(
+      syncOptions.countKey ||
+        (syncOptions.countsPatch && Object.keys(syncOptions.countsPatch).length > 0),
+    );
+    if (hasCountChange || syncOptions.metadataChanged || syncOptions.fullOverwrite) {
+      markPendingLocalSync("inventory", syncOptions);
+    }
+  } else if (state.mode === "conway") {
+    const hasStockChange = Boolean(
+      syncOptions.stockId ||
+        (syncOptions.stocksPatch && Object.keys(syncOptions.stocksPatch).length > 0),
+    );
+    if (hasStockChange || syncOptions.metadataChanged || syncOptions.fullOverwrite) {
+      markPendingLocalSync("conway", syncOptions);
+    }
+  }
+}
+
+/**
+ * Escribe únicamente el estado actual en localStorage sin disparar escritura hacia Firestore.
+ * Utilizado al aplicar snapshots remotos.
+ */
+function writeStateToLocalOnly() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (err) {
@@ -93,7 +341,10 @@ function loadFromStorage() {
     const migrated = migrateLegacyStorage();
     if (migrated) {
       state = migrated;
-      saveToStorage();
+      if (Array.isArray(state.products)) {
+        state.products.forEach((p) => normalizeProductLocationCounts(p));
+      }
+      writeStateToLocalOnly();
       localStorage.removeItem(LEGACY_STORAGE_KEY);
       return state;
     }
@@ -104,6 +355,9 @@ function loadFromStorage() {
   try {
     const parsed = JSON.parse(raw);
     state = { ...createEmptyState(), ...parsed };
+    if (Array.isArray(state.products)) {
+      state.products.forEach((p) => normalizeProductLocationCounts(p));
+    }
   } catch (e) {
     localStorage.removeItem(STORAGE_KEY);
     state = createEmptyState();
@@ -150,11 +404,28 @@ function migrateLegacyStorage() {
 }
 
 /**
- * Elimina la sesión activa de localStorage y reinicia el estado en memoria.
+ * Elimina la sesión activa de localStorage, reinicia el estado en memoria y notifica a Firestore
+ * cuando existe una sesión remota autenticada.
+ * @param {{clearRemote?: boolean}} [options={}] Si clearRemote es true (por defecto), cierra también la sesión compartida en Firestore.
  */
-function clearStorageSession() {
+function clearStorageSession(options = {}) {
+  const prevMode = state.mode;
+  const shouldClearRemote = options.clearRemote !== false;
   localStorage.removeItem(STORAGE_KEY);
   state = createEmptyState();
+
+  if (prevMode === "inventory" || prevMode === "conway") {
+    clearPendingLocalSync(prevMode);
+  }
+
+  if (
+    shouldClearRemote &&
+    prevMode &&
+    typeof syncClearSessionToFirebase === "function" &&
+    !(typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote())
+  ) {
+    syncClearSessionToFirebase(prevMode);
+  }
 }
 
 // ==========================================
@@ -247,6 +518,128 @@ function recordLocationChange(code, name, oldLoc, newLoc, isAdded) {
 }
 
 // ==========================================
+// 3B. HELPERS MULTI-UBICACIÓN (INVENTARIO MENSUAL)
+// ==========================================
+
+/**
+ * Redondea una cantidad a 4 decimales para evitar artefactos de coma flotante al sumar zonas.
+ * @param {number} num Valor numérico.
+ * @returns {number} Valor redondeado.
+ */
+function roundCountValue(num) {
+  return Math.round(num * 10000) / 10000;
+}
+
+/**
+ * Devuelve la lista de ubicaciones individuales de un producto de inventario.
+ * Ignora la etiqueta "Sin asignar" para no tratarla como multi-ubicación.
+ * @param {Object} product Producto de Inventario Mensual.
+ * @returns {string[]} Lista de ubicaciones (vacía o de longitud >= 1).
+ */
+function getProductLocations(product) {
+  if (!product || !product.location) return [];
+  const tokens =
+    typeof parseLocationTokens === "function"
+      ? parseLocationTokens(product.location)
+      : String(product.location)
+          .split("/")
+          .map((t) => t.trim())
+          .filter(Boolean);
+  return tokens.filter((t) => t.toLowerCase() !== "sin asignar");
+}
+
+/**
+ * Indica si un producto debe contarse de forma independiente en 2 o más ubicaciones.
+ * @param {Object} product Producto de Inventario Mensual.
+ * @returns {boolean} true si tiene 2 o más ubicaciones asignadas.
+ */
+function isMultiLocationProduct(product) {
+  return getProductLocations(product).length >= 2;
+}
+
+/**
+ * Recalcula el total sumado en `product.formats[i].value` a partir de `product.countsByLocation`.
+ * Si ninguna ubicación tiene valor para un formato, mantiene `null`; si al menos una tiene número
+ * (incluido 0), guarda la suma automática de las ubicaciones introducidas.
+ * @param {Object} product Producto multi-ubicación.
+ */
+function recomputeMultiLocationTotals(product) {
+  if (!product || !Array.isArray(product.formats)) return;
+  const locs = getProductLocations(product);
+  if (locs.length < 2) return;
+
+  product.formats.forEach((f, idx) => {
+    let hasAnyValue = false;
+    let sum = 0;
+    locs.forEach((loc) => {
+      const val = product.countsByLocation?.[loc]?.[idx];
+      if (val !== null && val !== undefined && !isNaN(val)) {
+        hasAnyValue = true;
+        sum += Number(val);
+      }
+    });
+    f.value = hasAnyValue ? roundCountValue(Math.max(0, sum)) : null;
+  });
+}
+
+/**
+ * Asegura la coherencia de `countsByLocation` y `activeLocation` en un producto:
+ * - Si tiene 1 sola ubicación (o "Sin asignar"), limpia `countsByLocation` para mantener
+ *   el comportamiento simple habitual.
+ * - Si tiene 2 o más ubicaciones, garantiza un array alineado con `formats` en cada zona
+ *   (preservando conteos previos cuando pasa de 1 a 2+ ubicaciones) y actualiza los totales.
+ * @param {Object} product Producto de Inventario Mensual.
+ * @param {boolean} [migrateSingleCount=false] Si es true, mueve el valor previo al primer lugar.
+ */
+function normalizeProductLocationCounts(product, migrateSingleCount = false) {
+  if (!product) return;
+  if (!Array.isArray(product.formats)) product.formats = [];
+  const locs = getProductLocations(product);
+
+  if (locs.length < 2) {
+    if (product.countsByLocation && typeof product.countsByLocation === "object") {
+      // Si pasó de multi-ubicación a una sola, conserva la suma calculada en format.value.
+      recomputeMultiLocationTotals(product);
+      delete product.countsByLocation;
+    }
+    delete product.activeLocation;
+    return;
+  }
+
+  const prevMap =
+    product.countsByLocation &&
+    typeof product.countsByLocation === "object" &&
+    !Array.isArray(product.countsByLocation)
+      ? product.countsByLocation
+      : null;
+
+  const nextMap = {};
+  locs.forEach((loc, locIdx) => {
+    const existingArr = prevMap && Array.isArray(prevMap[loc]) ? prevMap[loc] : null;
+    nextMap[loc] = product.formats.map((f, fIdx) => {
+      if (existingArr) {
+        const raw = existingArr[fIdx];
+        if (raw === null || raw === undefined || raw === "") return null;
+        const num = Number(raw);
+        return isNaN(num) ? null : Math.max(0, num);
+      }
+      if (!prevMap && migrateSingleCount && locIdx === 0) {
+        return f.value !== null && f.value !== undefined && !isNaN(f.value)
+          ? Math.max(0, Number(f.value))
+          : null;
+      }
+      return null;
+    });
+  });
+
+  product.countsByLocation = nextMap;
+  if (!product.activeLocation || !locs.includes(product.activeLocation)) {
+    product.activeLocation = locs[0];
+  }
+  recomputeMultiLocationTotals(product);
+}
+
+// ==========================================
 // 4. PERSISTENCIA DE PEDIDO DIARIO (LOCALSTORAGE)
 //    (Separada de state para no pisar sesiones activas de Inventario/Conway)
 // ==========================================
@@ -282,14 +675,41 @@ function loadDailyCounts() {
 }
 
 /**
- * Guarda en localStorage los conteos actuales del Pedido Diario.
- * @param {Object<string, {cajas: number, unidades: number}>} counts Mapa de conteos por código.
+ * Guarda en localStorage los conteos actuales del Pedido Diario y replica en Firestore si procede.
+ * @param {Object<string, {cajas: number|null, unidades: number|null}>} counts Mapa de conteos por código.
+ * @param {{fullOverwrite?: boolean, changedCode?: string, deletedCode?: string}} [syncOptions={}]
  */
-function saveDailyCounts(counts) {
+function saveDailyCounts(counts, syncOptions = {}) {
+  const safeCounts = counts || {};
   try {
-    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(counts || {}));
+    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(safeCounts));
   } catch (err) {
     console.warn("Error guardando conteos diarios en localStorage:", err);
+  }
+
+  const isRemote =
+    typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
+  if (isRemote) return;
+
+  if (typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive()) {
+    if (typeof syncDailyCountsToFirebase === "function") {
+      syncDailyCountsToFirebase(safeCounts, syncOptions);
+    }
+    return;
+  }
+
+  if (syncOptions.deletedCode) {
+    markPendingLocalSync("daily", { deletedCode: syncOptions.deletedCode });
+  } else if (syncOptions.changedCode) {
+    markPendingLocalSync("daily", {
+      changedCode: syncOptions.changedCode,
+      countEntry: safeCounts[syncOptions.changedCode] || {
+        cajas: null,
+        unidades: null,
+      },
+    });
+  } else {
+    markPendingLocalSync("daily", { countsPatch: safeCounts });
   }
 }
 
@@ -322,7 +742,7 @@ function setDailyItemCount(code, cajas, unidades) {
     cajas: normalizeDailyStoredCount(cajas),
     unidades: normalizeDailyStoredCount(unidades),
   };
-  saveDailyCounts(counts);
+  saveDailyCounts(counts, { changedCode: code });
   return counts;
 }
 
@@ -334,7 +754,7 @@ function deleteDailyItemCount(code) {
   const counts = loadDailyCounts();
   if (Object.prototype.hasOwnProperty.call(counts, code)) {
     delete counts[code];
-    saveDailyCounts(counts);
+    saveDailyCounts(counts, { deletedCode: code });
   }
 }
 
@@ -351,7 +771,7 @@ function resetAllDailyCounts(codes = []) {
   allCodes.forEach((code) => {
     nextCounts[code] = { cajas: null, unidades: null };
   });
-  saveDailyCounts(nextCounts);
+  saveDailyCounts(nextCounts, { fullOverwrite: true });
   return nextCounts;
 }
 
@@ -389,18 +809,251 @@ function loadDailyCustomizations() {
 }
 
 /**
- * Guarda en localStorage las personalizaciones de la lista de Pedido Diario.
+ * Guarda en localStorage las personalizaciones de la lista de Pedido Diario y las replica en Firestore.
  * @param {{flags: Object<string, boolean>, overrides: Object<string, {nombre: string}>, customItems: Array<Object>}} customizations
  */
 function saveDailyCustomizations(customizations) {
+  const payload = {
+    ...createEmptyDailyCustomizations(),
+    ...(customizations || {}),
+  };
   try {
-    const payload = {
-      ...createEmptyDailyCustomizations(),
-      ...(customizations || {}),
-    };
     localStorage.setItem(DAILY_CUSTOM_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn("Error guardando personalizaciones diarias en localStorage:", err);
+  }
+
+  const isRemote =
+    typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
+  if (isRemote) return;
+
+  if (typeof isFirebaseSyncActive === "function" && isFirebaseSyncActive()) {
+    if (typeof syncDailyCustomizationsToFirebase === "function") {
+      syncDailyCustomizationsToFirebase(payload);
+    }
+    return;
+  }
+
+  markPendingLocalSync("daily", { customDirty: true });
+}
+
+// ==========================================
+// 4B. APLICACIÓN DE CAMBIOS REMOTOS (FIRESTORE)
+// ==========================================
+
+/**
+ * Fusiona un snapshot remoto de `gestinv_shared/inventory` sobre el estado local
+ * preservando la pestaña abierta, la ubicación activa seleccionada y `workbookBase64` local
+ * si el archivo era demasiado grande para Firestore.
+ * @param {Object} remote Payload normalizado desde firebase-sync.js.
+ * @param {{forceAdopt?: boolean}} [options={}] Si forceAdopt es true, reemplaza aunque hubiera otra sesión activa local.
+ * @returns {boolean} true si el estado local cambió de forma relevante.
+ */
+function applyRemoteInventoryData(remote, options = {}) {
+  if (!remote) return false;
+
+  if (!remote.active) {
+    if (state.mode === "inventory") {
+      state = createEmptyState();
+      writeStateToLocalOnly();
+      return true;
+    }
+    return false;
+  }
+
+  const prevUiOpenId = state.mode === "inventory" ? state.openProductId : null;
+  const prevUiFilter = state.mode === "inventory" ? state.statusFilter : "all";
+  const prevActiveLocById = {};
+  if (state.mode === "inventory" && Array.isArray(state.products)) {
+    state.products.forEach((p) => {
+      if (p.activeLocation) prevActiveLocById[p.id] = p.activeLocation;
+    });
+  }
+
+  const keepLocalBase64 =
+    !remote.workbookBase64 &&
+    state.mode === "inventory" &&
+    (state.sessionId === remote.sessionId || state.fileName === remote.fileName) &&
+    state.workbookBase64
+      ? state.workbookBase64
+      : remote.workbookBase64 || "";
+
+  const duplicates =
+    typeof findDuplicateProductCodes === "function"
+      ? findDuplicateProductCodes(remote.products)
+      : new Set();
+  const remoteCounts = remote.counts || {};
+
+  const reconstructed = remote.products.map((meta) => {
+    const prod = {
+      ...meta,
+      formats: Array.isArray(meta.formats)
+        ? meta.formats.map((f) => ({ colIndex: f.colIndex, unit: f.unit, value: null }))
+        : [],
+    };
+    const locs = getProductLocations(prod);
+    const hasDup = duplicates.has(String(prod.code || "").trim());
+
+    if (locs.length >= 2) {
+      prod.countsByLocation = {};
+      locs.forEach((loc) => {
+        prod.countsByLocation[loc] = prod.formats.map((_, fIdx) => {
+          const key =
+            typeof buildInventoryCountKey === "function"
+              ? buildInventoryCountKey(prod, fIdx, loc, hasDup)
+              : `${prod.code || prod.id}|${loc}|f${fIdx}`;
+          const raw = Object.prototype.hasOwnProperty.call(remoteCounts, key)
+            ? remoteCounts[key]
+            : null;
+          return raw !== null && raw !== undefined && !isNaN(raw)
+            ? Math.max(0, Number(raw))
+            : null;
+        });
+      });
+      if (
+        prevActiveLocById[prod.id] &&
+        locs.includes(prevActiveLocById[prod.id])
+      ) {
+        prod.activeLocation = prevActiveLocById[prod.id];
+      } else {
+        prod.activeLocation = locs[0];
+      }
+      recomputeMultiLocationTotals(prod);
+    } else {
+      prod.formats.forEach((f, fIdx) => {
+        const key =
+          typeof buildInventoryCountKey === "function"
+            ? buildInventoryCountKey(prod, fIdx, null, hasDup)
+            : `${prod.code || prod.id}|f${fIdx}`;
+        const raw = Object.prototype.hasOwnProperty.call(remoteCounts, key)
+          ? remoteCounts[key]
+          : null;
+        f.value =
+          raw !== null && raw !== undefined && !isNaN(raw)
+            ? Math.max(0, Number(raw))
+            : null;
+      });
+    }
+
+    return prod;
+  });
+
+  // Si el usuario está trabajando en Conway en este instante y ya existía Conway local,
+  // solo adoptamos Inventario si no hay sesión local activa, si ya era Inventario o si se forzó unirse.
+  if (!options.forceAdopt && state.mode === "conway" && state.conwayItems.length > 0) {
+    return false;
+  }
+
+  state = {
+    ...createEmptyState(),
+    mode: "inventory",
+    active: true,
+    sessionId: remote.sessionId || null,
+    fileName: remote.fileName,
+    workbookBase64: keepLocalBase64,
+    sheetName: remote.sheetName || "Sheet1",
+    locationColIndex:
+      typeof remote.locationColIndex === "number" ? remote.locationColIndex : 4,
+    products: reconstructed,
+    conwayItems: [],
+    statusFilter: prevUiFilter,
+    openProductId:
+      prevUiOpenId && reconstructed.some((p) => p.id === prevUiOpenId)
+        ? prevUiOpenId
+        : reconstructed.length > 0
+          ? reconstructed[0].id
+          : null,
+    locationChanges: Array.isArray(remote.locationChanges)
+      ? remote.locationChanges
+      : [],
+  };
+
+  writeStateToLocalOnly();
+  return true;
+}
+
+/**
+ * Fusiona un snapshot remoto de `gestinv_shared/conway` sobre el estado local.
+ * @param {Object} remote Payload normalizado desde firebase-sync.js.
+ * @param {{forceAdopt?: boolean}} [options={}] Si forceAdopt es true, reemplaza aunque hubiera otra sesión activa local.
+ * @returns {boolean} true si el estado local fue actualizado.
+ */
+function applyRemoteConwayData(remote, options = {}) {
+  if (!remote) return false;
+
+  if (!remote.active) {
+    if (state.mode === "conway") {
+      state = createEmptyState();
+      writeStateToLocalOnly();
+      return true;
+    }
+    return false;
+  }
+
+  // No interrumpe una sesión activa de Inventario Mensual en pantalla salvo unión explícita.
+  if (!options.forceAdopt && state.mode === "inventory" && state.products.length > 0) {
+    return false;
+  }
+
+  const prevUiFilter = state.mode === "conway" ? state.statusFilter : "all";
+  const remoteStocks = remote.stocks || {};
+  const items = remote.items.map((item) => {
+    const raw = Object.prototype.hasOwnProperty.call(remoteStocks, item.id)
+      ? remoteStocks[item.id]
+      : null;
+    return {
+      ...item,
+      stockAlmacen:
+        raw !== null && raw !== undefined && !isNaN(raw)
+          ? Math.max(0, Number(raw))
+          : null,
+    };
+  });
+
+  state = {
+    ...createEmptyState(),
+    mode: "conway",
+    active: true,
+    sessionId: remote.sessionId || null,
+    fileName: remote.fileName,
+    workbookBase64: "",
+    sheetName: remote.sheetName || "Sheet1",
+    products: [],
+    conwayItems: items,
+    statusFilter: prevUiFilter,
+    openProductId: null,
+    locationChanges: [],
+  };
+
+  writeStateToLocalOnly();
+  return true;
+}
+
+/**
+ * Sobrescribe la caché local de conteos diarios con los datos recibidos de Firestore.
+ * @param {Object} counts Mapa remoto de conteos diarios.
+ */
+function applyRemoteDailyCountsData(counts) {
+  try {
+    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(counts || {}));
+  } catch (err) {
+    console.warn("Error guardando conteos diarios remotos:", err);
+  }
+}
+
+/**
+ * Sobrescribe la caché local de personalizaciones diarias con los datos recibidos de Firestore.
+ * @param {Object} customizations Personalizaciones remotas.
+ */
+function applyRemoteDailyCustomData(customizations) {
+  const payload = {
+    ...createEmptyDailyCustomizations(),
+    ...(customizations || {}),
+  };
+  try {
+    localStorage.setItem(DAILY_CUSTOM_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn("Error guardando personalizaciones diarias remotas:", err);
   }
 }
 

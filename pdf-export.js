@@ -223,15 +223,24 @@ async function exportInventoryPdf(fillZeros = false) {
     let emptyCells = 0;
 
     products.forEach((p) => {
+      if (typeof normalizeProductLocationCounts === "function") {
+        normalizeProductLocationCounts(p);
+      }
       const st = getProductStatus(p);
       if (st === "completed") counted++;
       else if (st === "partial") partial++;
       else untouched++;
-      (p.formats || []).forEach((f) => {
-        if (f.value === null || f.value === undefined || isNaN(f.value)) {
-          emptyCells++;
-        }
-      });
+
+      if (typeof getProductProgressCounts === "function") {
+        const progress = getProductProgressCounts(p);
+        emptyCells += Math.max(0, progress.total - progress.filled);
+      } else {
+        (p.formats || []).forEach((f) => {
+          if (f.value === null || f.value === undefined || isNaN(f.value)) {
+            emptyCells++;
+          }
+        });
+      }
     });
 
     const emptyNote = fillZeros
@@ -255,15 +264,30 @@ async function exportInventoryPdf(fillZeros = false) {
     });
 
     const bodyRows = products.map((p) => {
+      const isMultiLoc =
+        typeof isMultiLocationProduct === "function" && isMultiLocationProduct(p);
+      const locs = isMultiLoc ? getProductLocations(p) : [];
+
       const formatsText = (p.formats || []).length
         ? p.formats
-            .map((f) => {
+            .map((f, fIdx) => {
               const hasVal =
                 f.value !== null && f.value !== undefined && !isNaN(f.value);
               const valText = hasVal ? String(f.value) : fillZeros ? "0" : "—";
-              return `${f.unit}: ${valText}`;
+              if (!isMultiLoc) {
+                return `${f.unit}: ${valText}`;
+              }
+              const detailParts = locs.map((loc) => {
+                const rawLocVal = p.countsByLocation?.[loc]?.[fIdx];
+                const locHasVal =
+                  rawLocVal !== null &&
+                  rawLocVal !== undefined &&
+                  !isNaN(rawLocVal);
+                return `${loc}: ${locHasVal ? rawLocVal : fillZeros ? "0" : "—"}`;
+              });
+              return `${f.unit}: ${valText} (${detailParts.join(" · ")})`;
             })
-            .join("  |  ")
+            .join("\n")
         : "—";
 
       return [
