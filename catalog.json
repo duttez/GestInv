@@ -1,0 +1,1304 @@
+{
+  "1000": {
+    "nombre": "Camiseta Dragon Ball",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "1011": {
+    "nombre": "Salsa White BBQ",
+    "ubicacion": "Nevera",
+    "coeficiente": 3,
+    "inventarioDiario": false
+  },
+  "1012": {
+    "nombre": "Dip MayoChipotle XXL",
+    "ubicacion": "Nevera / Barra",
+    "coeficiente": 48,
+    "inventarioDiario": false
+  },
+  "1020": {
+    "nombre": "Palomitas Bolsitas",
+    "ubicacion": "Secos",
+    "coeficiente": 210,
+    "inventarioDiario": false
+  },
+  "1021": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "1022": {
+    "nombre": "Caja Hamburgesa LTO",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "1024": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "1028": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 60,
+    "inventarioDiario": false
+  },
+  "1030": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "1035": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 200,
+    "inventarioDiario": false
+  },
+  "1036": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 300,
+    "inventarioDiario": false
+  },
+  "0103": {
+    "nombre": "Aceite 10 ML Tarrina",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": 200,
+    "inventarioDiario": false
+  },
+  "0487": {
+    "nombre": "Aceite De Girasol",
+    "ubicacion": "Apex",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0140": {
+    "nombre": "Actimel",
+    "ubicacion": "Nevera",
+    "coeficiente": 48,
+    "inventarioDiario": false
+  },
+  "0421": {
+    "nombre": "Agitadores Cafe",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0019": {
+    "nombre": "Agua Mineral 500",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0030": {
+    "nombre": "Alitas De Pollo",
+    "ubicacion": "Congelador",
+    "coeficiente": 305,
+    "inventarioDiario": false
+  },
+  "0100": {
+    "nombre": "Aquarius Limon Pet",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0194": {
+    "nombre": "Aquarius Naranja Pet",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0086": {
+    "nombre": "Bacon Bits",
+    "ubicacion": "Congelador",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0091": {
+    "nombre": "Bacon Lonchas TNT",
+    "ubicacion": "Congelador",
+    "coeficiente": 1772,
+    "inventarioDiario": true
+  },
+  "0223": {
+    "nombre": "Bandejas",
+    "ubicacion": "Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0028": {
+    "nombre": "Barbacoa Tenders",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0072": {
+    "nombre": "Bib Aquarius",
+    "ubicacion": "Apex",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0020": {
+    "nombre": "Bib Coca Cola",
+    "ubicacion": "Apex",
+    "coeficiente": 20,
+    "inventarioDiario": false
+  },
+  "0050": {
+    "nombre": "Bib Coca Cola S/C - Z/Z",
+    "ubicacion": "Apex",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0041": {
+    "nombre": "Bib Coca Cola Zero",
+    "ubicacion": "Apex",
+    "coeficiente": 20,
+    "inventarioDiario": false
+  },
+  "0044": {
+    "nombre": "Bib Fuze Tea Limón",
+    "ubicacion": "Apex",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0022": {
+    "nombre": "Bib Limon Zero",
+    "ubicacion": "Apex",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0021": {
+    "nombre": "Bib Naranja Zero",
+    "ubicacion": "Apex",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0032": {
+    "nombre": "Bib Sprite/Sprite Zero",
+    "ubicacion": "Apex",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0117": {
+    "nombre": "BJ Cheesecake 100 ml",
+    "ubicacion": "Congelador",
+    "coeficiente": 12,
+    "inventarioDiario": false
+  },
+  "0116": {
+    "nombre": "BJ Choco Brownie100 ml",
+    "ubicacion": "Congelador",
+    "coeficiente": 12,
+    "inventarioDiario": false
+  },
+  "0088": {
+    "nombre": "BJ Chocofudge Brownie",
+    "ubicacion": "Congelador",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0115": {
+    "nombre": "BJ Cookie 100 ml",
+    "ubicacion": "Congelador",
+    "coeficiente": 12,
+    "inventarioDiario": false
+  },
+  "0087": {
+    "nombre": "BJ Cookie Dough",
+    "ubicacion": "Congelador",
+    "coeficiente": 8,
+    "inventarioDiario": false
+  },
+  "0089": {
+    "nombre": "BJ Strawbcheesecake",
+    "ubicacion": "Congelador",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0228": {
+    "nombre": "Bolsa 12LB",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0229": {
+    "nombre": "Bolsa 8LB",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0485": {
+    "nombre": "Bolsa Agitado Mix",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0026": {
+    "nombre": "Bolsa Azucar/Edulcorante",
+    "ubicacion": "Barra",
+    "coeficiente": 25,
+    "inventarioDiario": false
+  },
+  "0457": {
+    "nombre": "Bolsa Papel Pequeño Asas",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0438": {
+    "nombre": "Bolsa Patatas Grandes",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0450": {
+    "nombre": "Bolsa Patatas Medianas",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0439": {
+    "nombre": "Bolsa Patatas Pequeña",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0425": {
+    "nombre": "Bolsa Patatas Xxl",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0462": {
+    "nombre": "Bolsa Snack Bag 9 Grande",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0459": {
+    "nombre": "Bolsa Snack Bag Md",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0027": {
+    "nombre": "Bolsita Ketchup",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0489": {
+    "nombre": "Bolsitas Sal",
+    "ubicacion": "Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0341": {
+    "nombre": "Botella Star Wars",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0033": {
+    "nombre": "Brownie",
+    "ubicacion": "Congelador / Nevera",
+    "coeficiente": 60,
+    "inventarioDiario": false
+  },
+  "0084": {
+    "nombre": "Café Delta Capsulas",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": true
+  },
+  "0484": {
+    "nombre": "Caja Baby burger",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0486": {
+    "nombre": "Caja Baby Burger Mundial",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0461": {
+    "nombre": "Caja Chicken Fries",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0468": {
+    "nombre": "Caja Fries HD Pequeña",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0460": {
+    "nombre": "Caja Fritos Home Delivery",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "P208": {
+    "nombre": "Caja Pollo Premium",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0443": {
+    "nombre": "Caja/Bolsa King Jr",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0340": {
+    "nombre": "Camiseta Naruto",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0328": {
+    "nombre": "Capa Cumpleaños",
+    "ubicacion": "Oficina",
+    "coeficiente": 250,
+    "inventarioDiario": false
+  },
+  "0004": {
+    "nombre": "Carne Burger",
+    "ubicacion": "Congelador",
+    "coeficiente": 320,
+    "inventarioDiario": false
+  },
+  "0003": {
+    "nombre": "Carne Whopper",
+    "ubicacion": "Congelador",
+    "coeficiente": 150,
+    "inventarioDiario": false
+  },
+  "0343": {
+    "nombre": "Cartas Mistery King",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0008": {
+    "nombre": "Cebolla",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0038": {
+    "nombre": "Cebolla Frita",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0023": {
+    "nombre": "Cerveza Barril",
+    "ubicacion": "Apex",
+    "coeficiente": 30,
+    "inventarioDiario": false
+  },
+  "0040": {
+    "nombre": "Chicken Fries",
+    "ubicacion": "Congelador",
+    "coeficiente": 350,
+    "inventarioDiario": false
+  },
+  "0049": {
+    "nombre": "Chicken Nuggets Breaded",
+    "ubicacion": "Congelador",
+    "coeficiente": 665,
+    "inventarioDiario": false
+  },
+  "0062": {
+    "nombre": "Chicken Value Patty",
+    "ubicacion": "Congelador",
+    "coeficiente": 200,
+    "inventarioDiario": false
+  },
+  "0068": {
+    "nombre": "Chilli Cheese Nuggets",
+    "ubicacion": "Congelador",
+    "coeficiente": 211,
+    "inventarioDiario": true
+  },
+  "0099": {
+    "nombre": "Coca Cola Zero Zero Pet",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0055": {
+    "nombre": "Coca-Cola Pet50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": true
+  },
+  "0056": {
+    "nombre": "Coca-Cola Zero Pet 50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": true
+  },
+  "0047": {
+    "nombre": "Cono Galleta",
+    "ubicacion": "Barra",
+    "coeficiente": 550,
+    "inventarioDiario": false
+  },
+  "0230": {
+    "nombre": "Coronas",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0031": {
+    "nombre": "Crispy Chicken",
+    "ubicacion": "Congelador",
+    "coeficiente": 170,
+    "inventarioDiario": false
+  },
+  "0463": {
+    "nombre": "Cubo Snack",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0312": {
+    "nombre": "Cubrebarbas Desechables",
+    "ubicacion": "Oficina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0458": {
+    "nombre": "Cuchara Bk Fusions",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0422": {
+    "nombre": "Cucharillas",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0470": {
+    "nombre": "Cuchillo Madera",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0034": {
+    "nombre": "Danonino Fresa",
+    "ubicacion": "Nevera",
+    "coeficiente": 48,
+    "inventarioDiario": false
+  },
+  "0083": {
+    "nombre": "Delta Descafeinado Saq./Capsulas",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0898": {
+    "nombre": "Dip Bacon Lover XXL",
+    "ubicacion": "Nevera / Barra",
+    "coeficiente": 48,
+    "inventarioDiario": false
+  },
+  "0037": {
+    "nombre": "Dip Mayonesa",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0070": {
+    "nombre": "Dip Miel Mostaza",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0048": {
+    "nombre": "Dip Pot Cesar",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0036": {
+    "nombre": "Dip Queso Cheddar",
+    "ubicacion": "Nevera / Barra",
+    "coeficiente": 48,
+    "inventarioDiario": true
+  },
+  "0897": {
+    "nombre": "Dip Queso Cheddar XXL",
+    "ubicacion": "Nevera / Barra",
+    "coeficiente": 36,
+    "inventarioDiario": false
+  },
+  "0077": {
+    "nombre": "Dip Sour Cream",
+    "ubicacion": "Barra",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0440": {
+    "nombre": "Ensaladera Mediana",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0454": {
+    "nombre": "Ensaladera Menu",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0058": {
+    "nombre": "Fanta Limon Pet 50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0057": {
+    "nombre": "Fanta Naranja Pet 50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0059": {
+    "nombre": "Fuze Tea Limon Pet",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0015": {
+    "nombre": "Ketchup Usa",
+    "ubicacion": "Secos",
+    "coeficiente": 14.5,
+    "inventarioDiario": false
+  },
+  "0352": {
+    "nombre": "Lapiceros",
+    "ubicacion": "Oficina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0073": {
+    "nombre": "Lata Cerv. Con Alcohol",
+    "ubicacion": "Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0063": {
+    "nombre": "Lata Coca-Cola Zero Zero",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0024": {
+    "nombre": "Lata Sin Alcohol",
+    "ubicacion": "Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0054": {
+    "nombre": "Leche Semi Desnatada",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0010": {
+    "nombre": "Lechuga",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0157": {
+    "nombre": "Limonada BIB 5LT",
+    "ubicacion": "Barra",
+    "coeficiente": 5,
+    "inventarioDiario": false
+  },
+  "0109": {
+    "nombre": "Long Chicken PB",
+    "ubicacion": "Congelador",
+    "coeficiente": 68,
+    "inventarioDiario": false
+  },
+  "0225": {
+    "nombre": "Manteles",
+    "ubicacion": "Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0017": {
+    "nombre": "Mayonesa",
+    "ubicacion": "Secos",
+    "coeficiente": 14,
+    "inventarioDiario": false
+  },
+  "0447": {
+    "nombre": "Mini Vaso Sandy",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0011": {
+    "nombre": "Mix Vainilla",
+    "ubicacion": "Nevera",
+    "coeficiente": 10,
+    "inventarioDiario": true
+  },
+  "0101": {
+    "nombre": "Monster Energy 500 ml",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0106": {
+    "nombre": "Monster Mango Loco Lata 50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0207": {
+    "nombre": "Monster Ultra Strawberry",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 12,
+    "inventarioDiario": false
+  },
+  "0095": {
+    "nombre": "Monster Ultra White",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0016": {
+    "nombre": "Mostaza Usa",
+    "ubicacion": "Secos",
+    "coeficiente": 14,
+    "inventarioDiario": false
+  },
+  "0025": {
+    "nombre": "Muñecos Big-Kids",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": 200,
+    "inventarioDiario": false
+  },
+  "0453": {
+    "nombre": "Nueva Tapa Shake",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0452": {
+    "nombre": "Nuevo Vaso Shake",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0090": {
+    "nombre": "Nuggets Plant Based",
+    "ubicacion": "Congelador",
+    "coeficiente": 568,
+    "inventarioDiario": false
+  },
+  "0131": {
+    "nombre": "Pan Bacon",
+    "ubicacion": "Congelador / Apex",
+    "coeficiente": 150,
+    "inventarioDiario": false
+  },
+  "0189": {
+    "nombre": "Pan Brioche Krispper",
+    "ubicacion": "Apex",
+    "coeficiente": 35,
+    "inventarioDiario": false
+  },
+  "0001": {
+    "nombre": "Pan Grande H2",
+    "ubicacion": "Apex",
+    "coeficiente": 28,
+    "inventarioDiario": false
+  },
+  "0018": {
+    "nombre": "Pan Largo H3",
+    "ubicacion": "Apex",
+    "coeficiente": 32,
+    "inventarioDiario": false
+  },
+  "0173": {
+    "nombre": "Pan Marcado Flame",
+    "ubicacion": "Congelador",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0002": {
+    "nombre": "Pan Pequeño H0",
+    "ubicacion": "Apex",
+    "coeficiente": 48,
+    "inventarioDiario": false
+  },
+  "0078": {
+    "nombre": "Pan Sin Gluten",
+    "ubicacion": "Congelador",
+    "coeficiente": 27,
+    "inventarioDiario": false
+  },
+  "0479": {
+    "nombre": "Papel Whopper Eco SP/PT",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0478": {
+    "nombre": "Papel Wrap Generico Grande",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0480": {
+    "nombre": "Papel Wrap Generico Pequeño",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0007": {
+    "nombre": "Patatas",
+    "ubicacion": "Congelador",
+    "coeficiente": 12.5,
+    "inventarioDiario": false
+  },
+  "0076": {
+    "nombre": "Patatas Supreme",
+    "ubicacion": "Congelador",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0006": {
+    "nombre": "Patty De Pescado",
+    "ubicacion": "Congelador",
+    "coeficiente": 30,
+    "inventarioDiario": false
+  },
+  "0092": {
+    "nombre": "Pepinillo Unidades",
+    "ubicacion": "Secos",
+    "coeficiente": 3288,
+    "inventarioDiario": false
+  },
+  "0424": {
+    "nombre": "Platos",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0442": {
+    "nombre": "Portavasos 4 Unidades",
+    "ubicacion": "Apex / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0437": {
+    "nombre": "Portavasos Llevar",
+    "ubicacion": "Apex / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0188": {
+    "nombre": "Powerade Ice Storm Pet50",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 12,
+    "inventarioDiario": false
+  },
+  "0039": {
+    "nombre": "Premium Chicken Krissper",
+    "ubicacion": "Congelador",
+    "coeficiente": 80,
+    "inventarioDiario": false
+  },
+  "0042": {
+    "nombre": "Queso Lonchas",
+    "ubicacion": "Nevera",
+    "coeficiente": 1104,
+    "inventarioDiario": false
+  },
+  "0423": {
+    "nombre": "Rayolas",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0085": {
+    "nombre": "Rebel Whopper Patty",
+    "ubicacion": "Congelador",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0333": {
+    "nombre": "Rollo Etiqueta DSS",
+    "ubicacion": "Sótano / Oficina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "I023": {
+    "nombre": "Rollo Guest Track Anonimo",
+    "ubicacion": "Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0491": {
+    "nombre": "Sal Fina Disal",
+    "ubicacion": "Secos",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0495": {
+    "nombre": "Sal y Pimienta",
+    "ubicacion": "Secos",
+    "coeficiente": 14,
+    "inventarioDiario": false
+  },
+  "0029": {
+    "nombre": "Salsa Barbacoa",
+    "ubicacion": "Secos",
+    "coeficiente": 8,
+    "inventarioDiario": false
+  },
+  "0494": {
+    "nombre": "Salsa Big King",
+    "ubicacion": "Secos",
+    "coeficiente": 14,
+    "inventarioDiario": false
+  },
+  "0071": {
+    "nombre": "Salsa Cheddar",
+    "ubicacion": "Nevera",
+    "coeficiente": 14,
+    "inventarioDiario": false
+  },
+  "0130": {
+    "nombre": "Salsa Creamy Onion",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0187": {
+    "nombre": "Salsa Krispper Normal",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0171": {
+    "nombre": "Salsa Mayor Siracha",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0202": {
+    "nombre": "Salsa Ranch",
+    "ubicacion": "Nevera",
+    "coeficiente": 3,
+    "inventarioDiario": false
+  },
+  "0446": {
+    "nombre": "Salsera Papel",
+    "ubicacion": "Secos",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0497": {
+    "nombre": "Sazonador Sweet Chili",
+    "ubicacion": "Secos / Barra / Delivery",
+    "coeficiente": 300,
+    "inventarioDiario": false
+  },
+  "0227": {
+    "nombre": "Servilletas",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0012": {
+    "nombre": "Sirope Caramelo",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0013": {
+    "nombre": "Sirope Chocolate",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0080": {
+    "nombre": "Sirope Chocolate Blanco",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0160": {
+    "nombre": "Sirope Chocolate con Leche",
+    "ubicacion": "Secos",
+    "coeficiente": 8,
+    "inventarioDiario": false
+  },
+  "0014": {
+    "nombre": "Sirope Fresa",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0193": {
+    "nombre": "Sirope Pistacho",
+    "ubicacion": "Secos",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0060": {
+    "nombre": "Sprite Pet 50/Sprite Zero Pet",
+    "ubicacion": "Secos / Nevera",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0142": {
+    "nombre": "Sticks Piña Kids",
+    "ubicacion": "Congelador / Nevera",
+    "coeficiente": 140,
+    "inventarioDiario": false
+  },
+  "0448": {
+    "nombre": "Tapa Mini Vaso Sandy",
+    "ubicacion": "Oficina / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "P104": {
+    "nombre": "Tapa Salsera",
+    "ubicacion": "Secos",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0433": {
+    "nombre": "Tapa Vaso 750 Cl",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "FP040": {
+    "nombre": "Tapa Vaso Café 4oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0426": {
+    "nombre": "Tapas 16/22",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0430": {
+    "nombre": "Tapas Kids",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0435": {
+    "nombre": "Tapas Vaso Café",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0107": {
+    "nombre": "Tarrina Magnum Almond",
+    "ubicacion": "Congelador",
+    "coeficiente": 8,
+    "inventarioDiario": false
+  },
+  "0900": {
+    "nombre": "Tarrina Magnum Pistacho",
+    "ubicacion": "Congelador",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0118": {
+    "nombre": "Tarta cumpleaños 700g",
+    "ubicacion": "Congelador",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0344": {
+    "nombre": "Tazas Mandalorian",
+    "ubicacion": "Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0342": {
+    "nombre": "Tazas Minions Navidad",
+    "ubicacion": "Barra / Sótano",
+    "coeficiente": 42,
+    "inventarioDiario": false
+  },
+  "0469": {
+    "nombre": "Tenedor Madera",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0467": {
+    "nombre": "Tenedor Pincho Madera",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0903": {
+    "nombre": "Toalla Merch. Verano",
+    "ubicacion": "Sótano",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0009": {
+    "nombre": "Tomate Natural",
+    "ubicacion": "Nevera",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0161": {
+    "nombre": "Topping Balls Choco",
+    "ubicacion": "Nevera",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0168": {
+    "nombre": "Topping Conguitos",
+    "ubicacion": "Nevera",
+    "coeficiente": 4,
+    "inventarioDiario": false
+  },
+  "0105": {
+    "nombre": "Topping Galleta Crumble",
+    "ubicacion": "Secos",
+    "coeficiente": 3,
+    "inventarioDiario": false
+  },
+  "0052": {
+    "nombre": "Topping KitKat",
+    "ubicacion": "Nevera",
+    "coeficiente": 8,
+    "inventarioDiario": false
+  },
+  "0051": {
+    "nombre": "Topping Oreo",
+    "ubicacion": "Secos",
+    "coeficiente": 4.8,
+    "inventarioDiario": false
+  },
+  "0053": {
+    "nombre": "Trina 500 Ml",
+    "ubicacion": "Nevera",
+    "coeficiente": 0,
+    "inventarioDiario": true
+  },
+  "0129": {
+    "nombre": "Trina Naranja Zero Lata",
+    "ubicacion": "Nevera",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "0428": {
+    "nombre": "Vaso 16 Oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0429": {
+    "nombre": "Vaso 22 Oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0432": {
+    "nombre": "Vaso 750 Ml",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0455": {
+    "nombre": "Vaso Bk Fusions",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0476": {
+    "nombre": "Vaso Cafe 4 Oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0427": {
+    "nombre": "Vaso Cafe 9 Oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0444": {
+    "nombre": "Vaso Cerv 350",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0445": {
+    "nombre": "Vaso Cerv 500",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0449": {
+    "nombre": "Vaso Kids 12 Oz",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0466": {
+    "nombre": "Vaso Mini Fusion",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0431": {
+    "nombre": "Vaso Sundae",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0104": {
+    "nombre": "Vinagre 10 ML Tarrina",
+    "ubicacion": "Secos / Barra",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "0483": {
+    "nombre": "Wrap Baby Burgers",
+    "ubicacion": "Secos",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0464": {
+    "nombre": "Wrap Whopper Vegetal",
+    "ubicacion": "Secos / Cocina",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0141": {
+    "nombre": "Zumo Tropical",
+    "ubicacion": "Nevera",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "0093": {
+    "nombre": "Aros de Cebolla Unidades",
+    "ubicacion": "Congelador",
+    "coeficiente": 792,
+    "inventarioDiario": false
+  },
+  "0451": {
+    "nombre": "Canutillo Smoothies/Frappes",
+    "ubicacion": "Secos barra",
+    "coeficiente": null,
+    "inventarioDiario": false
+  },
+  "0327": {
+    "nombre": "Kit Cumpleaños",
+    "ubicacion": "Sótano oficina",
+    "coeficiente": 100,
+    "inventarioDiario": false
+  },
+  "0074": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 24,
+    "inventarioDiario": false
+  },
+  "0332": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0045": {
+    "nombre": "Café Natural",
+    "ubicacion": "",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "M055": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0164": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 150,
+    "inventarioDiario": false
+  },
+  "M054": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 10,
+    "inventarioDiario": false
+  },
+  "0005": {
+    "nombre": "Pollo Largo",
+    "ubicacion": "",
+    "coeficiente": 140,
+    "inventarioDiario": false
+  },
+  "0167": {
+    "nombre": "",
+    "ubicacion": "",
+    "coeficiente": 6,
+    "inventarioDiario": false
+  },
+  "0209": {
+    "nombre": "Topping Twix Salted Caramelo",
+    "ubicacion": "",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "0910": {
+    "nombre": "Triangulo de Queso",
+    "ubicacion": "",
+    "coeficiente": 0,
+    "inventarioDiario": false
+  },
+  "TEMP_CAJA_ROSCON": {
+    "nombre": "Caja roscón",
+    "ubicacion": "",
+    "coeficiente": null,
+    "inventarioDiario": true
+  },
+  "TEMP_CALCETINES_AMARILLOS_VERDES": {
+    "nombre": "Calcetines amarillos y verdes",
+    "ubicacion": "",
+    "coeficiente": null,
+    "inventarioDiario": true
+  },
+  "TEMP_CALCETINES_ROJOS": {
+    "nombre": "Calcetines rojos",
+    "ubicacion": "",
+    "coeficiente": null,
+    "inventarioDiario": true
+  }
+}
