@@ -641,6 +641,7 @@ function saveConwayEdit(e) {
   item.coeficiente = newCoef !== null ? newCoef : 0;
   item.missingCoefficient = item.coeficiente === 0;
   item.stockAlmacen = newStock;
+  item.isEdited = true;
 
   saveToStorage();
   updateConwayCounters();
@@ -648,14 +649,123 @@ function saveConwayEdit(e) {
   renderConwayProducts();
 }
 
+// ==========================================
+// VALIDACIÓN Y EXPORTACIÓN DE PEDIDO CONWAY
+// ==========================================
+
+let pendingConwayExportFormat = "excel";
+
+/**
+ * Comprueba si existen artículos pendientes (sin stock introducido o sin coeficiente válido)
+ * antes de exportar Pedido Conway. Si no hay pendientes pasa directamente a la revisión
+ * de novedades/cambios respecto a catalog.json; si los hay abre #conwayExportModal.
+ * @param {"excel"|"pdf"} [format="excel"] Formato de salida solicitado.
+ */
+function checkBeforeConwayExport(format = "excel") {
+  const items = getConwayItems();
+  if (!items.length) {
+    alert("No hay artículos en el Pedido Conway para exportar.");
+    return;
+  }
+
+  pendingConwayExportFormat = format === "pdf" ? "pdf" : "excel";
+  const formatLabel = pendingConwayExportFormat === "pdf" ? "PDF" : "Excel";
+
+  let missingStock = 0;
+  let missingCoef = 0;
+  let pendingTotal = 0;
+
+  items.forEach((item) => {
+    const calc = computeConwayItem(item);
+    if (!calc.hasStock) missingStock++;
+    if (!calc.hasValidCoef) missingCoef++;
+    if (getConwayItemStatus(item) === "pending") pendingTotal++;
+  });
+
+  if (pendingTotal === 0) {
+    confirmConwayExport(false);
+    return;
+  }
+
+  const descEl = document.getElementById("conwayExportModalDesc");
+  if (descEl) {
+    descEl.textContent = `Se han detectado artículos pendientes sin Stock en almacén o sin coeficiente antes de exportar el Pedido Conway a ${formatLabel}:`;
+  }
+
+  const statsEl = document.getElementById("conwayExportModalStats");
+  if (statsEl) {
+    const coefLine =
+      missingCoef > 0
+        ? `<div>• <strong>${missingCoef}</strong> ${missingCoef === 1 ? "artículo" : "artículos"} sin coeficiente válido (no se rellena con 0).</div>`
+        : "";
+    statsEl.innerHTML = `
+      <div>• <strong>${missingStock}</strong> ${missingStock === 1 ? "artículo" : "artículos"} con Stock en almacén vacío.</div>
+      ${coefLine}
+      <div style="margin-top:6px; color:var(--muted);">Total de artículos pendientes: ${pendingTotal}</div>
+    `;
+  }
+
+  const zeroBtn = document.getElementById("conwayExportZeroBtn");
+  const blankBtn = document.getElementById("conwayExportBlankBtn");
+  if (zeroBtn) {
+    zeroBtn.textContent = `0️⃣ Rellenar vacíos a 0 y exportar ${formatLabel}`;
+  }
+  if (blankBtn) {
+    blankBtn.textContent = `📄 Exportar ${formatLabel} dejando vacíos en blanco`;
+  }
+
+  const modal = document.getElementById("conwayExportModal");
+  if (modal) modal.classList.add("show");
+}
+
+/**
+ * Cierra el modal de revisión de pendientes previo a la exportación de Pedido Conway.
+ */
+function closeConwayExportModal() {
+  const modal = document.getElementById("conwayExportModal");
+  if (modal) modal.classList.remove("show");
+}
+
+/**
+ * Cierra el modal de exportación Conway, limpia el buscador y muestra la pestaña Pendientes.
+ */
+function goToConwayPending() {
+  closeConwayExportModal();
+  const searchEl = document.getElementById("searchInput");
+  if (searchEl) searchEl.value = "";
+  setStatusFilter("pending");
+}
+
+/**
+ * Ejecuta la exportación de Pedido Conway en el formato pendiente previa comprobación
+ * de novedades y cambios respecto a catalog.json mediante el modal compartido.
+ * @param {boolean} [fillZeros=false] Si es true, usa stock = 0 solo en la exportación (sin alterar localStorage).
+ */
+function confirmConwayExport(fillZeros = false) {
+  closeConwayExportModal();
+  const format = pendingConwayExportFormat === "pdf" ? "pdf" : "excel";
+  const executeExport = () =>
+    format === "pdf"
+      ? exportConwayPdf(fillZeros)
+      : exportConwayExcel(fillZeros);
+
+  if (typeof runExportWithChangesCheck === "function") {
+    runExportWithChangesCheck("conway", format, executeExport);
+  } else {
+    executeExport();
+  }
+}
+
 /**
  * Genera y comparte/descarga el Excel resumen de Pedido Conway (_PEDIDO_CONWAY.xlsx).
  * Incluye la columna adicional "Pedido recomendado": entero redondeado hacia arriba
  * con Math.ceil si el resultado es > 0, 0 si es <= 0 (no requiere pedido), o celda vacía
  * si falta coeficiente o stock para evitar confundir filas incompletas con pedido cero.
+ * Si fillZeros es true, sustituye stock vacío por 0 únicamente al calcular/exportar (no modifica state ni localStorage).
+ * @param {boolean} [fillZeros=false] Si es true, aplica stock = 0 en artículos sin stock introducido.
  * @returns {Promise<void>}
  */
-async function exportConwayExcel() {
+async function exportConwayExcel(fillZeros = false) {
   if (!state.conwayItems.length) return;
 
   const header = [
@@ -669,17 +779,31 @@ async function exportConwayExcel() {
 
   const aoa = [header];
   state.conwayItems.forEach((item) => {
-    const calc = computeConwayItem(item);
+    const rawHasStock =
+      item.stockAlmacen !== null &&
+      item.stockAlmacen !== undefined &&
+      !isNaN(item.stockAlmacen);
+    const effectiveItem =
+      !rawHasStock && fillZeros ? { ...item, stockAlmacen: 0 } : item;
+    const calc = computeConwayItem(effectiveItem);
+
     let pedidoRecomendado = "";
     if (calc.hasValidCoef && calc.hasStock && calc.resultadoTotal !== null) {
       pedidoRecomendado =
         calc.resultadoTotal > 0 ? Math.ceil(calc.resultadoTotal) : 0;
     }
+
+    const stockOut = rawHasStock
+      ? item.stockAlmacen
+      : fillZeros
+        ? 0
+        : "";
+
     aoa.push([
       item.ingredient,
       item.cantidadTotal,
       item.coeficiente,
-      item.stockAlmacen !== null ? item.stockAlmacen : "",
+      stockOut,
       calc.resultadoTotal !== null ? calc.resultadoTotal : "",
       pedidoRecomendado,
     ]);

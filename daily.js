@@ -10,6 +10,7 @@
 
 let dailyStatusFilter = "all";
 let dailyAddTab = "catalog";
+let pendingDailyExportFormat = "excel";
 
 // ==========================================
 // 1. CONSTRUCCIÓN DE LISTA Y ESTADO DIARIO
@@ -810,14 +811,19 @@ function removeDailyItem(code) {
 
 /**
  * Comprueba si quedan campos de Cajas o Unidades vacíos antes de exportar Pedido Diario.
- * Si no falta ninguno exporta directamente; si hay pendientes abre #dailyExportModal.
+ * Si no falta ninguno pasa directamente a la revisión de cambios respecto al catálogo y exporta;
+ * si hay pendientes abre #dailyExportModal recordando el formato elegido (Excel o PDF).
+ * @param {"excel"|"pdf"} [format="excel"] Formato de salida solicitado.
  */
-function checkBeforeDailyExport() {
+function checkBeforeDailyExport(format = "excel") {
   const items = getDailyItems();
   if (!items.length) {
     alert("No hay artículos en el Pedido Diario para exportar.");
     return;
   }
+
+  pendingDailyExportFormat = format === "pdf" ? "pdf" : "excel";
+  const formatLabel = pendingDailyExportFormat === "pdf" ? "PDF" : "Excel";
 
   let untouched = 0;
   let partial = 0;
@@ -832,8 +838,13 @@ function checkBeforeDailyExport() {
   });
 
   if (emptyCells === 0) {
-    exportDailyExcel(false);
+    confirmDailyExport(false);
     return;
+  }
+
+  const descEl = document.getElementById("dailyExportModalDesc");
+  if (descEl) {
+    descEl.textContent = `Se han detectado campos de Cajas o Unidades sin rellenar antes de exportar el Pedido Diario a ${formatLabel}:`;
   }
 
   const statsEl = document.getElementById("dailyExportModalStats");
@@ -844,8 +855,38 @@ function checkBeforeDailyExport() {
       <div style="margin-top:6px; color:var(--muted);">Total de campos vacíos: ${emptyCells}</div>
     `;
   }
+
+  const zeroBtn = document.getElementById("dailyExportZeroBtn");
+  const blankBtn = document.getElementById("dailyExportBlankBtn");
+  if (zeroBtn) {
+    zeroBtn.textContent = `0️⃣ Rellenar vacíos a 0 y exportar ${formatLabel}`;
+  }
+  if (blankBtn) {
+    blankBtn.textContent = `📄 Exportar ${formatLabel} dejando vacíos en blanco`;
+  }
+
   const modal = document.getElementById("dailyExportModal");
   if (modal) modal.classList.add("show");
+}
+
+/**
+ * Ejecuta la exportación de Pedido Diario en el formato pendiente tras comprobar novedades
+ * o cambios respecto a catalog.json mediante el modal compartido.
+ * @param {boolean} [fillZeros=false] Si es true, rellena campos vacíos con 0.
+ */
+function confirmDailyExport(fillZeros = false) {
+  closeDailyExportModal();
+  const format = pendingDailyExportFormat === "pdf" ? "pdf" : "excel";
+  const executeExport = () =>
+    format === "pdf"
+      ? exportDailyPdf(fillZeros)
+      : exportDailyExcel(fillZeros);
+
+  if (typeof runExportWithChangesCheck === "function") {
+    runExportWithChangesCheck("daily", format, executeExport);
+  } else {
+    executeExport();
+  }
 }
 
 /**
@@ -930,7 +971,7 @@ function buildDailyNovedadesSummary() {
   }
 
   const removedCodes = Object.entries(custom.flags || {})
-    .filter(([code, enabled]) => enabled === false)
+    .filter(([, enabled]) => enabled === false)
     .map(([code]) => code);
   if (removedCodes.length) {
     if (lines.length) lines.push("");

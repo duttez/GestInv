@@ -15,6 +15,9 @@
     <!-- SheetJS para leer y escribir .xlsx en local -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="styles.css" />
+    <!-- jsPDF y jspdf-autotable para exportar informes PDF en local -->
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
 
 <body>
@@ -77,8 +80,10 @@
     </div>
 
     <footer id="footerBar" style="display:none;">
-        <button class="btn btn-success" id="footerExportBtn" onclick="handleFooterExport()">💾 Comprobar y Exportar
+        <button class="btn btn-success" id="footerExportBtn" onclick="handleFooterExport('excel')">💾 Exportar
             Excel</button>
+        <button class="btn btn-danger" id="footerExportPdfBtn" onclick="handleFooterExport('pdf')">📄 Exportar
+            PDF</button>
     </footer>
 
     <!-- Modal de validación antes de exportar Inventario -->
@@ -89,10 +94,10 @@
             <div class="stat-box" id="modalStats"></div>
             <div class="modal-actions">
                 <button class="btn btn-primary" onclick="goToPending()">🔍 Revisar productos pendientes</button>
-                <button class="btn btn-warning" onclick="exportExcel(true)">0️⃣ Rellenar vacíos con 0 y
-                    Exportar</button>
-                <button class="btn btn-outline" onclick="exportExcel(false)">📄 Exportar dejando vacíos en
-                    blanco</button>
+                <button class="btn btn-warning" id="inventoryExportZeroBtn"
+                    onclick="confirmInventoryExport(true)">0️⃣ Rellenar vacíos con 0 y Exportar</button>
+                <button class="btn btn-outline" id="inventoryExportBlankBtn"
+                    onclick="confirmInventoryExport(false)">📄 Exportar dejando vacíos en blanco</button>
                 <button class="btn btn-outline btn-ghost" onclick="closeModal()">Cancelar</button>
             </div>
         </div>
@@ -256,18 +261,35 @@
         </div>
     </div>
 
+    <!-- Modal de validación antes de exportar Pedido Conway -->
+    <div class="modal-backdrop" id="conwayExportModal">
+        <div class="modal">
+            <h3>⚠️ Revisión antes de exportar</h3>
+            <p id="conwayExportModalDesc">Se han detectado artículos sin stock en almacén o pendientes en el Pedido Conway:</p>
+            <div class="stat-box" id="conwayExportModalStats"></div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="goToConwayPending()">🔍 Ir a pendientes</button>
+                <button class="btn btn-warning" id="conwayExportZeroBtn"
+                    onclick="confirmConwayExport(true)">0️⃣ Rellenar vacíos a 0 y exportar</button>
+                <button class="btn btn-outline" id="conwayExportBlankBtn"
+                    onclick="confirmConwayExport(false)">📄 Exportar dejando vacíos en blanco</button>
+                <button class="btn btn-outline btn-ghost" onclick="closeConwayExportModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal de validación antes de exportar Pedido Diario -->
     <div class="modal-backdrop" id="dailyExportModal">
         <div class="modal">
             <h3>⚠️ Revisión antes de exportar</h3>
-            <p>Se han detectado campos de Cajas o Unidades sin rellenar en el Pedido Diario:</p>
+            <p id="dailyExportModalDesc">Se han detectado campos de Cajas o Unidades sin rellenar en el Pedido Diario:</p>
             <div class="stat-box" id="dailyExportModalStats"></div>
             <div class="modal-actions">
                 <button class="btn btn-primary" onclick="goToDailyPending()">🔍 Ir a pendientes</button>
-                <button class="btn btn-warning" onclick="exportDailyExcel(true)">0️⃣ Rellenar vacíos a 0 y
-                    exportar</button>
-                <button class="btn btn-outline" onclick="exportDailyExcel(false)">📄 Exportar dejando vacíos en
-                    blanco</button>
+                <button class="btn btn-warning" id="dailyExportZeroBtn"
+                    onclick="confirmDailyExport(true)">0️⃣ Rellenar vacíos a 0 y exportar</button>
+                <button class="btn btn-outline" id="dailyExportBlankBtn"
+                    onclick="confirmDailyExport(false)">📄 Exportar dejando vacíos en blanco</button>
                 <button class="btn btn-outline btn-ghost" onclick="closeDailyExportModal()">Cancelar</button>
             </div>
         </div>
@@ -373,6 +395,29 @@
         </div>
     </div>
 
+    <!-- Modal previo compartido de detección de novedades y cambios respecto a catalog.json -->
+    <div class="modal-backdrop" id="changesReviewModal">
+        <div class="modal modal-lg">
+            <h3>🔔 Novedades y cambios detectados</h3>
+            <p id="changesReviewDesc">
+                Antes de exportar en <strong id="changesReviewFormat">Excel</strong>, se han detectado productos nuevos
+                o modificados respecto a <code>catalog.json</code>:
+            </p>
+            <div class="stat-box" id="changesReviewStats"></div>
+            <ul class="changes-review-list" id="changesReviewList"></ul>
+            <small class="novedades-hint" id="changesReviewFeedback"></small>
+            <div class="modal-actions" style="margin-top: 12px;">
+                <a class="btn btn-primary" id="changesReviewNotifyBtn"
+                    href="https://github.com/duttez/GestInv/issues/new" target="_blank" rel="noopener noreferrer"
+                    onclick="handleNotifyDeveloperClick()">📣 Avisar al desarrollador</a>
+                <button type="button" class="btn btn-success" id="changesReviewContinueBtn"
+                    onclick="continueExportFromReview()">▶️ Continuar y exportar</button>
+                <button type="button" class="btn btn-outline btn-ghost"
+                    onclick="closeChangesReviewModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toastNotification" class="toast-notification" role="status" aria-live="polite"></div>
 
     <script src="catalog.js"></script>
@@ -380,6 +425,7 @@
     <script src="inventory.js"></script>
     <script src="conway.js"></script>
     <script src="daily.js"></script>
+    <script src="pdf-export.js"></script>
     <script src="app.js"></script>
 </body>
 

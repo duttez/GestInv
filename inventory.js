@@ -689,14 +689,21 @@ function saveProductForm(e) {
 }
 
 // ==========================================
-// 4. VALIDACIÓN Y EXPORTACIÓN EXCEL DE INVENTARIO
+// 4. VALIDACIÓN Y EXPORTACIÓN EXCEL/PDF DE INVENTARIO
 // ==========================================
+
+let pendingInventoryExportFormat = "excel";
 
 /**
  * Comprueba si quedan celdas vacías en el inventario antes de exportar;
- * si no falta ninguna exporta directamente, y si hay huecos muestra el modal de confirmación.
+ * si no falta ninguna pasa a la revisión de cambios del catálogo y exporta,
+ * y si hay huecos muestra el modal de confirmación recordando el formato (Excel o PDF).
+ * @param {"excel"|"pdf"} [format="excel"] Formato de exportación solicitado.
  */
-function checkBeforeExport() {
+function checkBeforeExport(format = "excel") {
+  pendingInventoryExportFormat = format === "pdf" ? "pdf" : "excel";
+  const formatLabel = pendingInventoryExportFormat === "pdf" ? "PDF" : "Excel";
+
   let untouchedProducts = 0;
   let partialProducts = 0;
   let emptyCellsTotal = 0;
@@ -711,8 +718,21 @@ function checkBeforeExport() {
   });
 
   if (emptyCellsTotal === 0) {
-    exportExcel(false);
+    confirmInventoryExport(false);
     return;
+  }
+
+  const descEl = document.getElementById("modalDesc");
+  if (descEl) {
+    descEl.textContent = `Se han detectado celdas de cantidad sin rellenar en el inventario antes de exportar a ${formatLabel}:`;
+  }
+  const zeroBtn = document.getElementById("inventoryExportZeroBtn");
+  const blankBtn = document.getElementById("inventoryExportBlankBtn");
+  if (zeroBtn) {
+    zeroBtn.textContent = `0️⃣ Rellenar vacíos con 0 y Exportar ${formatLabel}`;
+  }
+  if (blankBtn) {
+    blankBtn.textContent = `📄 Exportar ${formatLabel} dejando vacíos en blanco`;
   }
 
   document.getElementById("modalStats").innerHTML = `
@@ -721,6 +741,26 @@ function checkBeforeExport() {
     <div style="margin-top:6px; color:var(--muted);">Total de celdas vacías: ${emptyCellsTotal}</div>
   `;
   document.getElementById("exportModal").classList.add("show");
+}
+
+/**
+ * Ejecuta la exportación de Inventario en el formato elegido previa revisión de novedades
+ * o cambios respecto a catalog.json mediante el modal compartido.
+ * @param {boolean} fillZeros Si es true, rellena con 0 las casillas vacías.
+ */
+function confirmInventoryExport(fillZeros) {
+  closeModal();
+  const format = pendingInventoryExportFormat === "pdf" ? "pdf" : "excel";
+  const executeExport = () =>
+    format === "pdf"
+      ? exportInventoryPdf(fillZeros)
+      : exportExcel(fillZeros);
+
+  if (typeof runExportWithChangesCheck === "function") {
+    runExportWithChangesCheck("inventory", format, executeExport);
+  } else {
+    executeExport();
+  }
 }
 
 /**

@@ -816,9 +816,22 @@ footer {
 
 footer .btn {
   flex: 1;
-  max-width: 380px;
-  padding: 11px;
-  font-size: 0.95rem;
+  max-width: 260px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  footer {
+    gap: 8px;
+    padding: 10px 10px;
+  }
+
+  footer .btn {
+    padding: 10px 8px;
+    font-size: 0.82rem;
+  }
 }
 
 /* Modales */
@@ -1024,6 +1037,53 @@ footer .btn {
   color: var(--success);
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+/* Modal previo de novedades y cambios antes de exportar */
+.changes-review-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding-right: 2px;
+  margin-bottom: 6px;
+}
+
+.changes-review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.changes-review-item.is-new {
+  border-left: 4px solid var(--warning);
+}
+
+.changes-review-item.is-modified {
+  border-left: 4px solid var(--primary);
+}
+
+.changes-review-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.changes-review-item.is-new .changes-review-tag {
+  color: var(--warning);
+}
+
+.changes-review-detail {
+  color: var(--text);
+  word-break: break-word;
 }
 
 /* Modo Pedido Diario */

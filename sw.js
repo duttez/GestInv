@@ -5,9 +5,9 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v13";
+const CACHE_NAME = "gestinv-cache-v15";
 
-// Recursos esenciales del shell de la app y librería SheetJS necesarios para trabajar offline.
+// Recursos esenciales del shell de la app y librerías (SheetJS, jsPDF) necesarios para trabajar offline.
 const ASSETS = [
   "./",
   "./index.html",
@@ -18,9 +18,12 @@ const ASSETS = [
   "./inventory.js",
   "./conway.js",
   "./daily.js",
+  "./pdf-export.js",
   "./app.js",
   "./manifest.json",
   "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js",
 ];
 
 // Instalación: precachea todos los recursos críticos y fuerza la activación inmediata

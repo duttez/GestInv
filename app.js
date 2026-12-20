@@ -11,6 +11,8 @@ let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
 let lastQuickTouchTime = 0;
 let toastTimer = null;
+let pendingExportCallback = null;
+let pendingChangesReviewText = "";
 
 window.addEventListener("DOMContentLoaded", async () => {
   initTheme();
@@ -90,6 +92,9 @@ function setupEventListeners() {
     backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) {
         backdrop.classList.remove("show");
+        if (backdrop.id === "changesReviewModal") {
+          pendingExportCallback = null;
+        }
       }
     });
   });
@@ -325,7 +330,9 @@ function initUI() {
     searchInput.placeholder = "🔍 Buscar artículo o cód...";
     document.getElementById("tabDoneLabel").textContent = "Contados";
     document.getElementById("footerExportBtn").textContent =
-      "💾 Exportar Excel Diario";
+      "💾 Excel Diario";
+    const dailyPdfBtn = document.getElementById("footerExportPdfBtn");
+    if (dailyPdfBtn) dailyPdfBtn.textContent = "📄 PDF Diario";
 
     const currentDailyFilter =
       typeof getDailyStatusFilter === "function"
@@ -372,7 +379,9 @@ function initUI() {
     searchInput.placeholder = "🔍 Buscar ingrediente...";
     document.getElementById("tabDoneLabel").textContent = "Calculados";
     document.getElementById("footerExportBtn").textContent =
-      "💾 Exportar Excel Conway";
+      "💾 Excel Conway";
+    const conwayPdfBtn = document.getElementById("footerExportPdfBtn");
+    if (conwayPdfBtn) conwayPdfBtn.textContent = "📄 PDF Conway";
 
     updateConwayCounters();
     renderConwayProducts();
@@ -385,7 +394,9 @@ function initUI() {
     searchInput.placeholder = "🔍 Buscar producto o cód...";
     document.getElementById("tabDoneLabel").textContent = "Contados";
     document.getElementById("footerExportBtn").textContent =
-      "💾 Comprobar y Exportar Excel";
+      "💾 Exportar Excel";
+    const invPdfBtn = document.getElementById("footerExportPdfBtn");
+    if (invPdfBtn) invPdfBtn.textContent = "📄 Exportar PDF";
 
     populateInventoryFilters();
     updateCounters();
@@ -438,15 +449,17 @@ function handleHeaderAdd() {
 }
 
 /**
- * Enruta la acción del botón verde inferior según el modo activo.
+ * Enruta la acción de los botones de exportación del pie según el modo activo y formato.
+ * @param {"excel"|"pdf"} [format="excel"] Formato de archivo deseado.
  */
-function handleFooterExport() {
+function handleFooterExport(format = "excel") {
+  const safeFormat = format === "pdf" ? "pdf" : "excel";
   if (activeView === "daily") {
-    checkBeforeDailyExport();
+    checkBeforeDailyExport(safeFormat);
   } else if (state.mode === "conway") {
-    exportConwayExcel();
+    checkBeforeConwayExport(safeFormat);
   } else {
-    checkBeforeExport();
+    checkBeforeExport(safeFormat);
   }
 }
 
@@ -632,6 +645,376 @@ function closeContactModal() {
   if (modal) modal.classList.remove("show");
 }
 
+// ==========================================
+// 4B. DETECCIÓN DE NOVEDADES Y MODAL PREVIO A EXPORTAR
+// ==========================================
+
+/**
+ * Detecta productos nuevos o modificados localmente respecto a catalog.json
+ * para el modo indicado (Inventario Mensual, Pedido Conway o Pedido Diario).
+ * @param {"inventory"|"conway"|"daily"} mode Modo de exportación activo.
+ * @returns {{items: Array<{category: "new"|"modified", label: string, detail: string}>, newCount: number, modifiedCount: number}}
+ */
+function detectCatalogChangesForMode(mode) {
+  const items = [];
+  const lookup =
+    typeof findCatalogEntry === "function" ? findCatalogEntry : () => null;
+  const catalog = typeof getCatalog === "function" ? getCatalog() : {};
+
+  if (mode === "inventory") {
+    getInventoryProducts().forEach((p) => {
+      const code = String(p.code || "").trim();
+      const name = String(p.name || "Sin nombre").trim() || "Sin nombre";
+      const prodLoc =
+        p.location && p.location.toLowerCase() !== "sin asignar"
+          ? normalizeLocationString(p.location)
+          : "";
+      const locDisplay = prodLoc || "Sin asignar";
+      const match = code ? lookup(code) : null;
+
+      if (p.isAdded) {
+        items.push({
+          category: "new",
+          label: "Nuevo producto manual",
+          detail: `${code || "S/C"} · ${name} (${locDisplay})`,
+        });
+        return;
+      }
+
+      if (!code) {
+        items.push({
+          category: "new",
+          label: "Sin código en catálogo",
+          detail: `${name} (${locDisplay})`,
+        });
+        return;
+      }
+
+      if (!match) {
+        items.push({
+          category: "new",
+          label: "No está en catalog.json",
+          detail: `${code} · ${name} (${locDisplay})`,
+        });
+        return;
+      }
+
+      const catEntry = match.entry || {};
+      const catLoc = catEntry.ubicacion
+        ? normalizeLocationString(catEntry.ubicacion)
+        : "";
+      const catName = String(catEntry.nombre || "").trim();
+
+      if (!prodLoc) {
+        items.push({
+          category: "new",
+          label: "Sin ubicación asignada",
+          detail: `${code} · ${name}`,
+        });
+      } else if (
+        p.locationModified &&
+        prodLoc.toLowerCase() !== catLoc.toLowerCase()
+      ) {
+        items.push({
+          category: "modified",
+          label: "Ubicación modificada",
+          detail: `${code} · ${name}: "${catLoc || "Sin asignar"}" → "${prodLoc}"`,
+        });
+      } else if (!catLoc && prodLoc) {
+        items.push({
+          category: "modified",
+          label: "Ubicación añadida",
+          detail: `${code} · ${name}: "${prodLoc}"`,
+        });
+      }
+
+      if (p.isEdited && name !== catName) {
+        items.push({
+          category: "modified",
+          label: "Nombre modificado",
+          detail: `${code}: "${catName || "sin nombre"}" → "${name}"`,
+        });
+      }
+    });
+  } else if (mode === "conway") {
+    getConwayItems().forEach((item) => {
+      const code = String(item.code || "").trim();
+      const ing = String(item.ingredient || "Sin nombre").trim() || "Sin nombre";
+      const match = code ? lookup(code) : null;
+      const calc = computeConwayItem(item);
+
+      if (!code) {
+        items.push({
+          category: "new",
+          label: "Sin código en catálogo",
+          detail: ing,
+        });
+        return;
+      }
+
+      if (!match) {
+        items.push({
+          category: "new",
+          label: "No está en catalog.json",
+          detail: `${code} · ${ing}`,
+        });
+        return;
+      }
+
+      const catEntry = match.entry || {};
+      const rawCatCoef = catEntry.coeficiente;
+      const catCoef =
+        rawCatCoef !== null && rawCatCoef !== undefined && !isNaN(Number(rawCatCoef))
+          ? Number(rawCatCoef)
+          : null;
+      const itemCoef = Number(item.coeficiente);
+
+      if (item.missingCoefficient || !calc.hasValidCoef) {
+        items.push({
+          category: "new",
+          label: "Sin coeficiente válido",
+          detail: `${code} · ${ing}`,
+        });
+      } else if (catCoef === null || catCoef === 0) {
+        items.push({
+          category: "modified",
+          label: "Coeficiente asignado",
+          detail: `${code} · ${ing}: sin coef. → ${itemCoef}`,
+        });
+      } else if (itemCoef !== catCoef) {
+        items.push({
+          category: "modified",
+          label: "Coeficiente modificado",
+          detail: `${code} · ${ing}: ${catCoef} → ${itemCoef}`,
+        });
+      }
+
+      if (item.isEdited) {
+        const origIng = String(item.rawIngredient || "")
+          .replace(/^ingrediente\s*-\s*/i, "")
+          .trim();
+        if (origIng && ing !== origIng) {
+          items.push({
+            category: "modified",
+            label: "Nombre modificado",
+            detail: `${code}: "${origIng}" → "${ing}"`,
+          });
+        }
+      }
+    });
+  } else if (mode === "daily") {
+    const custom = loadDailyCustomizations();
+
+    // Altas manuales (incluyendo MAN_... o sin código/ubicación)
+    (custom.customItems || []).forEach((entry) => {
+      if (!entry) return;
+      const code = String(entry.code || "").trim();
+      if (code && custom.flags && custom.flags[code] === false) return;
+      const name = String(entry.nombre || "Sin nombre").trim() || "Sin nombre";
+      items.push({
+        category: "new",
+        label: "Alta manual en Pedido Diario",
+        detail: `${code || "S/C"} · ${name}`,
+      });
+    });
+
+    // Nombres modificados respecto a catalog.json
+    Object.entries(custom.overrides || {}).forEach(([code, ov]) => {
+      if (!ov || typeof ov.nombre !== "string") return;
+      const newName = ov.nombre.trim();
+      if (!newName) return;
+      const catName = String(catalog[code]?.nombre || "").trim();
+      if (newName !== catName) {
+        items.push({
+          category: "modified",
+          label: "Nombre modificado",
+          detail: `${code}: "${catName || "sin nombre"}" → "${newName}"`,
+        });
+      }
+    });
+
+    // Flag inventarioDiario activado o desactivado respecto a catalog.json
+    Object.entries(custom.flags || {}).forEach(([code, enabled]) => {
+      const catEntry = catalog[code];
+      if (!catEntry) return;
+      const baseIsDaily = catEntry.inventarioDiario === true;
+      const displayName =
+        String(custom.overrides?.[code]?.nombre || catEntry.nombre || "").trim() ||
+        "Sin nombre";
+
+      if (enabled === true && !baseIsDaily) {
+        items.push({
+          category: "modified",
+          label: "Flag inventarioDiario activado",
+          detail: `${code} · ${displayName} (inventarioDiario: true)`,
+        });
+      } else if (enabled === false && baseIsDaily) {
+        items.push({
+          category: "modified",
+          label: "Flag inventarioDiario desactivado",
+          detail: `${code} · ${displayName} (inventarioDiario: false)`,
+        });
+      }
+    });
+  }
+
+  let newCount = 0;
+  let modifiedCount = 0;
+  items.forEach((entry) => {
+    if (entry.category === "new") newCount++;
+    else modifiedCount++;
+  });
+
+  return { items, newCount, modifiedCount };
+}
+
+/**
+ * Construye el texto completo para copiar y enviar al desarrollador en GitHub Issues,
+ * reutilizando buildNovedadesSummary() y añadiendo cualquier cambio adicional detectado.
+ * @param {"inventory"|"conway"|"daily"} mode Modo activo.
+ * @param {Array<{category: string, label: string, detail: string}>} detectedItems Cambios detectados.
+ * @returns {string} Resumen listo para pegar en GitHub Issues.
+ */
+function buildChangesReviewSummary(mode, detectedItems) {
+  const modeNames = {
+    inventory: "Inventario Mensual",
+    conway: "Pedido Conway",
+    daily: "Pedido Diario",
+  };
+  const baseSummary = buildNovedadesSummary();
+  const extraLines = detectedItems
+    .filter((entry) => {
+      if (!baseSummary) return true;
+      const codeKey = entry.detail.split(/[·:]/)[0].trim();
+      if (
+        entry.label === "Coeficiente modificado" ||
+        entry.label === "Coeficiente asignado" ||
+        entry.label === "No está en catalog.json" ||
+        entry.label === "Sin código en catálogo"
+      ) {
+        return true;
+      }
+      if (entry.label === "Nombre modificado") {
+        return (
+          mode !== "daily" ||
+          !baseSummary.includes("Nombres editados en Pedido Diario:")
+        );
+      }
+      return !codeKey || !baseSummary.includes(codeKey);
+    })
+    .map((entry) => `- [${entry.label}] ${entry.detail}`);
+
+  const sections = [];
+  if (baseSummary) sections.push(baseSummary);
+  if (extraLines.length) {
+    sections.push(
+      `Cambios detectados respecto a catalog.json (${modeNames[mode] || mode}):\n${extraLines.join("\n")}`,
+    );
+  }
+  return sections.join("\n\n");
+}
+
+/**
+ * Comprueba si existen novedades o cambios respecto a catalog.json antes de exportar.
+ * Si no los hay, ejecuta exportCallback directamente; si los hay, abre #changesReviewModal.
+ * @param {"inventory"|"conway"|"daily"} mode Modo que va a exportar.
+ * @param {"excel"|"pdf"} format Formato de exportación elegido.
+ * @param {Function} exportCallback Función que genera y descarga/comparte el archivo.
+ */
+function runExportWithChangesCheck(mode, format, exportCallback) {
+  const result = detectCatalogChangesForMode(mode);
+  if (!result.items.length) {
+    exportCallback();
+    return;
+  }
+
+  pendingExportCallback = exportCallback;
+  pendingChangesReviewText = buildChangesReviewSummary(mode, result.items);
+
+  const formatLabel = format === "pdf" ? "PDF" : "Excel";
+  const formatEl = document.getElementById("changesReviewFormat");
+  if (formatEl) formatEl.textContent = formatLabel;
+
+  const statsEl = document.getElementById("changesReviewStats");
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div>• <strong>${result.newCount}</strong> ${result.newCount === 1 ? "producto nuevo o sin datos en catálogo" : "productos nuevos o sin datos en catálogo"}.</div>
+      <div>• <strong>${result.modifiedCount}</strong> ${result.modifiedCount === 1 ? "campo modificado respecto al catálogo" : "campos modificados respecto al catálogo"}.</div>
+    `;
+  }
+
+  const listEl = document.getElementById("changesReviewList");
+  if (listEl) {
+    listEl.innerHTML = result.items
+      .map(
+        (entry) => `
+        <li class="changes-review-item ${entry.category === "new" ? "is-new" : "is-modified"}">
+          <span class="changes-review-tag">${entry.category === "new" ? "🆕 " : "✏️ "}${escapeHtml(entry.label)}</span>
+          <span class="changes-review-detail">${escapeHtml(entry.detail)}</span>
+        </li>`,
+      )
+      .join("");
+  }
+
+  const continueBtn = document.getElementById("changesReviewContinueBtn");
+  if (continueBtn) {
+    continueBtn.textContent = `▶️ Continuar y exportar ${formatLabel}`;
+  }
+
+  const feedbackEl = document.getElementById("changesReviewFeedback");
+  if (feedbackEl) feedbackEl.textContent = "";
+
+  const modal = document.getElementById("changesReviewModal");
+  if (modal) {
+    modal.classList.add("show");
+  } else {
+    exportCallback();
+  }
+}
+
+/**
+ * Copia al portapapeles el resumen de novedades reutilizando #novedadesText y copyNovedades()
+ * mientras el enlace abre GitHub Issues en una pestaña nueva.
+ */
+async function handleNotifyDeveloperClick() {
+  const textarea = document.getElementById("novedadesText");
+  const reviewFeedback = document.getElementById("changesReviewFeedback");
+  const text = pendingChangesReviewText || buildNovedadesSummary();
+  if (!text) return;
+
+  if (textarea) {
+    textarea.value = text;
+    await copyNovedades();
+  }
+
+  const copyFeedbackEl = document.getElementById("copyFeedback");
+  const msg =
+    (copyFeedbackEl && copyFeedbackEl.textContent) ||
+    "✅ Novedades copiadas al portapapeles para pegarlas en GitHub Issues.";
+  if (reviewFeedback) reviewFeedback.textContent = msg;
+  showToast(msg, 4500);
+}
+
+/**
+ * Continúa la exportación pendiente tras revisar el modal de novedades y cambios.
+ */
+function continueExportFromReview() {
+  const cb = pendingExportCallback;
+  pendingExportCallback = null;
+  const modal = document.getElementById("changesReviewModal");
+  if (modal) modal.classList.remove("show");
+  if (typeof cb === "function") cb();
+}
+
+/**
+ * Cierra el modal previo de novedades y cambios cancelando la exportación en curso.
+ */
+function closeChangesReviewModal() {
+  pendingExportCallback = null;
+  const modal = document.getElementById("changesReviewModal");
+  if (modal) modal.classList.remove("show");
+}
+
 /**
  * Copia al portapapeles el resumen de novedades con respaldo para navegadores sin Clipboard API.
  * @returns {Promise<void>}
@@ -650,6 +1033,25 @@ async function copyNovedades() {
 
   const fallbackCopy = () => {
     try {
+      // Si #novedadesText está oculto (ej. llamado desde el modal previo de exportación),
+      // se usa un textarea temporal fuera de pantalla para que execCommand("copy") funcione.
+      if (textarea.offsetParent === null) {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "fixed";
+        temp.style.top = "-9999px";
+        temp.style.left = "-9999px";
+        document.body.appendChild(temp);
+        temp.focus();
+        temp.select();
+        if (typeof temp.setSelectionRange === "function") {
+          temp.setSelectionRange(0, text.length);
+        }
+        const ok = document.execCommand("copy");
+        document.body.removeChild(temp);
+        return ok;
+      }
       textarea.focus();
       textarea.select();
       if (typeof textarea.setSelectionRange === "function") {

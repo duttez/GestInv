@@ -65,6 +65,27 @@ function getCatalog() {
 }
 
 /**
+ * Busca una entrada completa del catálogo tolerando ceros a la izquierda eliminados por Excel.
+ * @param {string|number} code Código del artículo.
+ * @returns {{code: string, entry: Object}|null} Entrada encontrada con su clave normalizada o null.
+ */
+function findCatalogEntry(code) {
+  if (code === null || code === undefined) return null;
+  const trimmed = String(code).trim();
+  if (!trimmed) return null;
+  if (Object.prototype.hasOwnProperty.call(catalogData, trimmed)) {
+    return { code: trimmed, entry: catalogData[trimmed] };
+  }
+  if (/^\d+$/.test(trimmed) && trimmed.length < 4) {
+    const padded = trimmed.padStart(4, '0');
+    if (Object.prototype.hasOwnProperty.call(catalogData, padded)) {
+      return { code: padded, entry: catalogData[padded] };
+    }
+  }
+  return null;
+}
+
+/**
  * Busca la ubicación predefinida de un artículo a partir de su código.
  * Si no hay coincidencia exacta y el código es numérico corto, prueba rellenando
  * con ceros a la izquierda (4 dígitos), ya que Excel suele eliminar los ceros iniciales.
