@@ -1,7 +1,7 @@
 /**
  * Módulo de Pedido Conway (.xlsx).
  * Gestiona la lectura del libro Excel de previsión Conway, el cruce de códigos con
- * DEFAULT_COEFFICIENTS (catalog.js), el cálculo en tiempo real frente al stock de almacén,
+ * el catálogo maestro (catalog.js / catalog.json), el cálculo en tiempo real frente al stock de almacén,
  * el renderizado de tarjetas interactivas, la edición puntual y la exportación final.
  */
 
@@ -57,7 +57,7 @@ function formatConwayNumber(num) {
  * - Lee "Cantidad total" de la columna F (índice 5) e ignora por completo la columna H,
  *   ya que el cálculo de necesidad propio a partir del coeficiente es más fiable y uniforme
  *   que la cifra precalculada en la hoja origen.
- * - Extrae el código entre paréntesis al final del ingrediente para buscar su coeficiente en DEFAULT_COEFFICIENTS.
+ * - Extrae el código entre paréntesis al final del ingrediente para buscar su coeficiente mediante getDefaultCoefficient().
  * @param {ArrayBuffer} arrayBuffer Contenido binario del archivo .xlsx.
  * @param {string} fileName Nombre del archivo seleccionado.
  * @returns {boolean} true si se cargaron artículos válidos; false en caso contrario.
@@ -94,13 +94,9 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     const code = codeMatch ? codeMatch[1].trim() : "";
 
     let coeficiente = 0;
-    if (
-      code &&
-      typeof DEFAULT_COEFFICIENTS !== "undefined" &&
-      Object.prototype.hasOwnProperty.call(DEFAULT_COEFFICIENTS, code)
-    ) {
-      const dictVal = Number(DEFAULT_COEFFICIENTS[code]);
-      if (!isNaN(dictVal) && dictVal !== 0) {
+    if (code && typeof getDefaultCoefficient === "function") {
+      const dictVal = getDefaultCoefficient(code);
+      if (dictVal !== null && !isNaN(dictVal) && dictVal !== 0) {
         coeficiente = dictVal;
       }
     }

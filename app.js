@@ -33,8 +33,9 @@ function createEmptyState() {
   };
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
   initTheme();
+  await loadCatalog();
   setupEventListeners();
   loadFromStorage();
 
