@@ -496,7 +496,7 @@ function showHomeScreen() {
   lastFocusedInput = null;
   updateQuickBarVisibility();
 
-  document.getElementById("fileNameDisplay").textContent = "GestInv";
+  document.getElementById("fileNameDisplay").textContent = "GestInv-4.2";
   document.getElementById("modeBadge").style.display = "none";
   document.getElementById("filterArea").style.display = "none";
   document.getElementById("footerBar").style.display = "none";
