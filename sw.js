@@ -5,7 +5,7 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v28";
+const CACHE_NAME = "gestinv-cache-v29";
 
 // Recursos esenciales del shell de la app y librerías (SheetJS, jsPDF, Firebase compat) necesarios para trabajar offline.
 const ASSETS = [

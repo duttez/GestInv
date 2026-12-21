@@ -906,19 +906,24 @@ function saveDailyCounts(counts, syncOptions = {}) {
   }
 }
 
+const DAILY_INT_RE = /^\d{1,9}$/;
+
 /**
  * Normaliza un valor de conteo diario para almacenamiento:
- * conserva null cuando el campo está vacío y devuelve un entero >= 0 cuando hay número (incluido 0).
+ * conserva null cuando el campo está vacío y devuelve un entero >= 0 (1-9 dígitos) cuando es válido.
  * @param {*} val Valor crudo de caja o unidad.
- * @returns {number|null} Entero >= 0 o null si está vacío.
+ * @returns {number|null} Entero >= 0 o null si está vacío o no es válido.
  */
 function normalizeDailyStoredCount(val) {
-  if (val === null || val === undefined || String(val).trim() === "") {
+  if (val === null || val === undefined) {
     return null;
   }
-  const num = parseInt(String(val).trim().replace(",", "."), 10);
-  if (!Number.isFinite(num)) return null;
-  return Math.max(0, num);
+  if (typeof val === "number") {
+    return Number.isInteger(val) && val >= 0 && val <= 999999999 ? val : null;
+  }
+  const trimmed = String(val).trim();
+  if (!DAILY_INT_RE.test(trimmed)) return null;
+  return Number(trimmed);
 }
 
 /**

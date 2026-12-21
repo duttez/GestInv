@@ -6,9 +6,15 @@
  * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
-const APP_VERSION = "4.3.2";
-const APP_CACHE_VERSION = "gestinv-cache-v28";
+const APP_VERSION = "4.3.3";
+const APP_CACHE_VERSION = "gestinv-cache-v29";
+let appVersionLabel = APP_VERSION;
 window.__GESTINV_OUTDATED__ = false;
+
+const SPANISH_NUM_RE =
+  /^[+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)$/;
+const MAX_DECIMAL_LEN = 32;
+const MAX_DECIMAL_ABS = 1e9;
 
 let versionCheckInFlight = false;
 let pendingUploadMode = "inventory";
@@ -22,7 +28,7 @@ let pendingExportCallback = null;
 let pendingChangesReviewText = "";
 
 window.addEventListener("DOMContentLoaded", async () => {
-  document.title = `GestInv-${APP_VERSION}`;
+  applyAppVersionUI();
   initTheme();
   await loadCatalog();
   setupEventListeners();
@@ -54,6 +60,26 @@ window.addEventListener("DOMContentLoaded", async () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 });
+
+/**
+ * Devuelve el título visible de la aplicación usando la versión cargada.
+ * @returns {string} Cadena con formato "GestInv-X.Y.Z" o "GestInv".
+ */
+function formatAppTitle() {
+  return appVersionLabel ? `GestInv-${appVersionLabel}` : "GestInv";
+}
+
+/**
+ * Actualiza los elementos visibles de la UI con la versión actual de la app.
+ */
+function applyAppVersionUI() {
+  const title = formatAppTitle();
+  document.title = title;
+  if (activeView === "home") {
+    const fileNameEl = document.getElementById("fileNameDisplay");
+    if (fileNameEl) fileNameEl.textContent = title;
+  }
+}
 
 /**
  * Comprueba la versión obligatoria en version.json contra las constantes locales.
@@ -90,6 +116,9 @@ async function checkAppVersion() {
       showMandatoryUpdateOverlay(remote.version);
       return true;
     }
+
+    appVersionLabel = remote.version;
+    applyAppVersionUI();
     return false;
   } catch (err) {
     // Sin red o error temporal al consultar version.json: se mantiene el modo offline normal.
@@ -692,7 +721,7 @@ function showHomeScreen() {
   lastFocusedInput = null;
   updateQuickBarVisibility();
 
-  document.getElementById("fileNameDisplay").textContent = `GestInv-${APP_VERSION}`;
+  document.getElementById("fileNameDisplay").textContent = formatAppTitle();
   document.getElementById("modeBadge").style.display = "none";
   document.getElementById("filterArea").style.display = "none";
   document.getElementById("footerBar").style.display = "none";
@@ -2133,18 +2162,37 @@ function escapeHtml(str) {
 }
 
 /**
+ * Neutraliza fórmulas en celdas de texto exportadas a Excel anteponiendo un apóstrofo
+ * cuando la cadena comienza por '=', '+', '-', '@', '\t' o '\r'.
+ * Mantiene intactos los valores numéricos reales (t: "n") y null/undefined.
+ * @param {*} val Valor de la celda a sanitizar.
+ * @returns {*} Número original o cadena segura para Excel.
+ */
+function sanitizeExcelText(val) {
+  if (val === null || val === undefined || typeof val === "number") return val;
+  const str = String(val);
+  return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+}
+
+/**
  * Convierte una entrada de texto o número (con coma o punto decimal) en número JavaScript válido.
- * Soporta también cadenas en formato español con separador de miles (ej. "1.234,56").
+ * Soporta también cadenas en formato español o anglosajón con separador de miles (ej. "1.234,56"),
+ * aplicando validación estricta (SPANISH_NUM_RE), longitud máxima de 32 caracteres y |num| <= 1e9.
  * @param {string|number|null|undefined} raw Valor de entrada.
  * @returns {number|null} Número válido o null si está vacío o no es parseable.
  */
 function parseSpanishDecimal(raw) {
   if (raw === null || raw === undefined) return null;
-  if (typeof raw === "number") return isNaN(raw) || !isFinite(raw) ? null : raw;
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && Math.abs(raw) <= MAX_DECIMAL_ABS
+      ? raw
+      : null;
+  }
   const trimmed = String(raw).trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > MAX_DECIMAL_LEN) return null;
+  if (!SPANISH_NUM_RE.test(trimmed)) return null;
 
-  let normalized = trimmed.replace(/\s+/g, "");
+  let normalized = trimmed;
   const lastComma = normalized.lastIndexOf(",");
   const lastDot = normalized.lastIndexOf(".");
   if (lastComma !== -1 && lastDot !== -1) {
@@ -2154,11 +2202,21 @@ function parseSpanishDecimal(raw) {
       normalized = normalized.replace(/,/g, "");
     }
   } else if (lastComma !== -1) {
-    normalized = normalized.replace(",", ".");
+    const commaCount = (normalized.match(/,/g) || []).length;
+    normalized =
+      commaCount > 1
+        ? normalized.replace(/,/g, "")
+        : normalized.replace(",", ".");
+  } else if (lastDot !== -1) {
+    const dotCount = (normalized.match(/\./g) || []).length;
+    if (dotCount > 1) {
+      normalized = normalized.replace(/\./g, "");
+    }
   }
 
   const num = Number(normalized);
-  return isNaN(num) || !isFinite(num) ? null : num;
+  if (!Number.isFinite(num) || Math.abs(num) > MAX_DECIMAL_ABS) return null;
+  return num;
 }
 
 /**

@@ -1,4 +1,4 @@
-# GestInv (GestInv-4.3.2)
+# GestInv (GestInv-4.3.3)
 
 **GestInv** es una aplicación pensada para llevar el control del restaurante desde el móvil o el ordenador, de forma rápida y en equipo.
 
@@ -153,7 +153,7 @@ GestInv es una PWA estática servida sin paso de compilación (compatible con Gi
 - `pdf-export.js`: generación de informes PDF con jsPDF y jspdf-autotable.
 - `app.js`: orquestador de navegación, modales globales, tema, formato numérico español y barra rápida.
 - `version.json`: manifiesto de versión obligatoria comprobado en red para bloquear clientes cacheados obsoletos.
-- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v28`).
+- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v29`).
 
 Las librerías externas (SheetJS, jsPDF, jspdf-autotable y Firebase compat) se cargan desde CDN y quedan cacheadas para permitir su uso sin conexión tras la primera visita.
 

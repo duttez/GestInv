@@ -112,7 +112,7 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     let coeficiente = 0;
     if (code && typeof getDefaultCoefficient === "function") {
       const dictVal = getDefaultCoefficient(code);
-      if (dictVal !== null && Number.isFinite(dictVal) && dictVal !== 0) {
+      if (dictVal !== null && Number.isFinite(dictVal) && dictVal > 0) {
         coeficiente = dictVal;
       }
     }
@@ -125,7 +125,7 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
       code,
       rawIngredient: colA,
       ingredient,
-      cantidadTotal: cantidadTotal !== null ? cantidadTotal : 0,
+      cantidadTotal: cantidadTotal !== null ? Math.max(0, cantidadTotal) : 0,
       coeficiente,
       missingCoefficient,
       stockAlmacen: null,
@@ -191,20 +191,29 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
  * @returns {{hasValidCoef: boolean, necesidad: number|null, hasStock: boolean, resultadoTotal: number|null, statusClass: string}}
  */
 function computeConwayItem(item) {
-  const cantidad = Number(item.cantidadTotal);
-  const coef = Number(item.coeficiente);
-  const hasValidCoef = !isNaN(coef) && coef !== 0;
-  const necesidad =
-    hasValidCoef && !isNaN(cantidad) ? round2(cantidad / coef) : null;
+  const rawCantidad = Number(item.cantidadTotal);
+  const rawCoef = Number(item.coeficiente);
+  const cantidad = Number.isFinite(rawCantidad) ? Math.max(0, rawCantidad) : 0;
+  const coef = Number.isFinite(rawCoef) ? Math.max(0, rawCoef) : 0;
+  const rawNecesidad = coef > 0 ? cantidad / coef : NaN;
+  const roundedNecesidad = Number.isFinite(rawNecesidad)
+    ? round2(rawNecesidad)
+    : NaN;
+  const hasValidCoef = coef > 0 && Number.isFinite(roundedNecesidad);
+  const necesidad = hasValidCoef ? roundedNecesidad : null;
 
   const hasStock =
     item.stockAlmacen !== null &&
     item.stockAlmacen !== undefined &&
-    !isNaN(item.stockAlmacen);
+    item.stockAlmacen !== "" &&
+    Number.isFinite(Number(item.stockAlmacen));
 
   let resultadoTotal = null;
   if (necesidad !== null && hasStock) {
-    resultadoTotal = round2(necesidad - Number(item.stockAlmacen));
+    const rawResult = round2(
+      necesidad - Math.max(0, Number(item.stockAlmacen)),
+    );
+    resultadoTotal = Number.isFinite(rawResult) ? rawResult : null;
   }
 
   let statusClass = "conway-neutral";
@@ -702,10 +711,12 @@ function saveConwayEdit(e) {
     return;
   }
 
+  const safeQty = Math.max(0, newQty);
+  const safeCoef = Math.max(0, newCoef);
   item.ingredient = newIngredient;
-  item.cantidadTotal = newQty !== null ? newQty : 0;
-  item.coeficiente = newCoef !== null ? newCoef : 0;
-  item.missingCoefficient = item.coeficiente === 0;
+  item.cantidadTotal = safeQty;
+  item.coeficiente = safeCoef;
+  item.missingCoefficient = safeCoef === 0;
   item.stockAlmacen = newStock;
   item.isEdited = true;
 
@@ -870,7 +881,7 @@ async function exportConwayExcel(fillZeros = false) {
         : "";
 
     aoa.push([
-      item.ingredient,
+      sanitizeExcelText(item.ingredient),
       item.cantidadTotal,
       item.coeficiente,
       stockOut,

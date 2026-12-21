@@ -139,18 +139,23 @@ function findDailyItem(code) {
   return getDailyItems().find((item) => item.code === code);
 }
 
+const DAILY_NUMBER_RE = /^\d{1,9}$/;
+
 /**
- * Normaliza un valor de conteo diario a entero no negativo o null si está vacío.
+ * Normaliza un valor de conteo diario a entero no negativo (1-9 dígitos) o null si está vacío o no es válido.
  * @param {*} raw Valor crudo del input o del almacenamiento.
  * @returns {number|null} Entero >= 0 (incluido 0) o null si está vacío/no numérico.
  */
 function parseDailyNumber(raw) {
-  if (raw === null || raw === undefined || String(raw).trim() === "") {
+  if (raw === null || raw === undefined) {
     return null;
   }
-  const num = parseInt(String(raw).trim().replace(",", "."), 10);
-  if (isNaN(num)) return null;
-  return Math.max(0, num);
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 0 && raw <= 999999999 ? raw : null;
+  }
+  const trimmed = String(raw).trim();
+  if (!DAILY_NUMBER_RE.test(trimmed)) return null;
+  return Number(trimmed);
 }
 
 /**
@@ -1078,7 +1083,13 @@ async function exportDailyExcel(fillZeros = false) {
     return;
   }
 
-  const aoa = [data.headers, ...data.rows];
+  const safeRows = data.rows.map((row) => [
+    sanitizeExcelText(row[0]),
+    sanitizeExcelText(row[1]),
+    row[2],
+    row[3],
+  ]);
+  const aoa = [data.headers, ...safeRows];
   const workbook = XLSX.utils.book_new();
   const worksheet = XLSX.utils.aoa_to_sheet(aoa);
   worksheet["!cols"] = [

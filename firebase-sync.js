@@ -87,6 +87,10 @@ let pendingDailyCountPatch = {};
 let pendingDailyCustomPayload = null;
 let pendingInventoryMetaFull = null;
 let pendingConwayMetaFull = null;
+let pendingFullUploadSessionId = {
+  inventory: null,
+  conway: null,
+};
 
 // ==========================================
 // 1. UTILIDADES DE CLAVES Y ESTADO
@@ -765,6 +769,7 @@ function clearPendingWriteTimers() {
   pendingDailyCustomPayload = null;
   pendingInventoryMetaFull = null;
   pendingConwayMetaFull = null;
+  pendingFullUploadSessionId = { inventory: null, conway: null };
   pendingWriteCount = 0;
 }
 
@@ -1568,6 +1573,13 @@ function syncSessionStateToFirebase(currentState, options = {}) {
   if (!currentState || !currentState.mode) return;
 
   if (currentState.mode === "inventory") {
+    if (
+      currentState.sessionId &&
+      pendingFullUploadSessionId.inventory === currentState.sessionId
+    ) {
+      return;
+    }
+
     const isNewFile =
       Boolean(options.fullOverwrite) ||
       !syncMeta.inventorySessionId ||
@@ -1605,6 +1617,13 @@ function syncSessionStateToFirebase(currentState, options = {}) {
   }
 
   if (currentState.mode === "conway") {
+    if (
+      currentState.sessionId &&
+      pendingFullUploadSessionId.conway === currentState.sessionId
+    ) {
+      return;
+    }
+
     const currentIds = (currentState.conwayItems || [])
       .map((i) => String(i.id || ""))
       .sort()
@@ -1784,13 +1803,7 @@ function pushFullInventoryState(currentState) {
     );
   }
 
-  syncMeta.inventorySessionId = sessionId;
-  syncMeta.inventoryFileName = currentState.fileName || "";
-  syncMeta.inventoryCountMap = { ...countMap };
-  syncMeta.inventoryProductsSig = buildInventoryProductsSignature(
-    currentState.products,
-  );
-
+  const nextProductsSig = buildInventoryProductsSignature(currentState.products);
   const docPayload = {
     active: true,
     sessionId,
@@ -1809,10 +1822,67 @@ function pushFullInventoryState(currentState) {
     updatedAt: getServerTimestamp(),
     updatedBy: currentFirebaseUser.email || "",
   };
-  updateRemoteSessionCache("inventory", docPayload);
+
+  const commitLocalMeta = () => {
+    syncMeta.inventorySessionId = sessionId;
+    syncMeta.inventoryFileName = docPayload.fileName;
+    syncMeta.inventoryCountMap = { ...countMap };
+    syncMeta.inventoryProductsSig = nextProductsSig;
+    updateRemoteSessionCache("inventory", docPayload);
+  };
+
+  const docRef = getSharedDocRef("inventory");
+  pendingFullUploadSessionId.inventory = sessionId;
+
+  const writePromise =
+    navigator.onLine !== false && typeof firestoreDb.runTransaction === "function"
+      ? firestoreDb
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(docRef);
+            const existing = snap.exists ? snap.data() || {} : null;
+            if (
+              existing &&
+              existing.active === true &&
+              existing.sessionId !== sessionId
+            ) {
+              return { conflicted: true, existing };
+            }
+            tx.set(docRef, docPayload);
+            return { conflicted: false, existing: null };
+          })
+          .then((result) => {
+            if (result && result.conflicted) {
+              const localState = typeof getState === "function" ? getState() : null;
+              if (
+                localState &&
+                localState.mode === "inventory" &&
+                localState.sessionId === sessionId &&
+                typeof clearStorageSession === "function"
+              ) {
+                clearStorageSession({ clearRemote: false });
+              }
+              updateRemoteSessionCache("inventory", result.existing, true);
+              if (typeof showHomeScreen === "function") showHomeScreen();
+              if (typeof showToast === "function") {
+                showToast(
+                  "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.",
+                  5000,
+                );
+              }
+              return;
+            }
+            commitLocalMeta();
+          })
+      : docRef.set(docPayload).then(() => {
+          commitLocalMeta();
+        });
 
   return trackFirestoreWrite(
-    getSharedDocRef("inventory").set(docPayload),
+    writePromise.finally(() => {
+      if (pendingFullUploadSessionId.inventory === sessionId) {
+        pendingFullUploadSessionId.inventory = null;
+      }
+    }),
     "inventory full upload",
   );
 }
@@ -1939,11 +2009,7 @@ function pushFullConwayState(currentState) {
   }
   const stocksMap = extractConwayStocksMap(currentState.conwayItems);
   const itemsMeta = extractConwayItemMeta(currentState.conwayItems);
-
-  syncMeta.conwaySessionId = sessionId;
-  syncMeta.conwayFileName = currentState.fileName || "";
-  syncMeta.conwayStocksMap = { ...stocksMap };
-  syncMeta.conwayItemsSig = buildConwayItemsSignature(currentState.conwayItems);
+  const nextItemsSig = buildConwayItemsSignature(currentState.conwayItems);
 
   const docPayload = {
     active: true,
@@ -1955,10 +2021,67 @@ function pushFullConwayState(currentState) {
     updatedAt: getServerTimestamp(),
     updatedBy: currentFirebaseUser.email || "",
   };
-  updateRemoteSessionCache("conway", docPayload);
+
+  const commitLocalMeta = () => {
+    syncMeta.conwaySessionId = sessionId;
+    syncMeta.conwayFileName = docPayload.fileName;
+    syncMeta.conwayStocksMap = { ...stocksMap };
+    syncMeta.conwayItemsSig = nextItemsSig;
+    updateRemoteSessionCache("conway", docPayload);
+  };
+
+  const docRef = getSharedDocRef("conway");
+  pendingFullUploadSessionId.conway = sessionId;
+
+  const writePromise =
+    navigator.onLine !== false && typeof firestoreDb.runTransaction === "function"
+      ? firestoreDb
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(docRef);
+            const existing = snap.exists ? snap.data() || {} : null;
+            if (
+              existing &&
+              existing.active === true &&
+              existing.sessionId !== sessionId
+            ) {
+              return { conflicted: true, existing };
+            }
+            tx.set(docRef, docPayload);
+            return { conflicted: false, existing: null };
+          })
+          .then((result) => {
+            if (result && result.conflicted) {
+              const localState = typeof getState === "function" ? getState() : null;
+              if (
+                localState &&
+                localState.mode === "conway" &&
+                localState.sessionId === sessionId &&
+                typeof clearStorageSession === "function"
+              ) {
+                clearStorageSession({ clearRemote: false });
+              }
+              updateRemoteSessionCache("conway", result.existing, true);
+              if (typeof showHomeScreen === "function") showHomeScreen();
+              if (typeof showToast === "function") {
+                showToast(
+                  "Ya hay una sesión activa en la nube. Debes finalizarla antes de subir un nuevo Excel.",
+                  5000,
+                );
+              }
+              return;
+            }
+            commitLocalMeta();
+          })
+      : docRef.set(docPayload).then(() => {
+          commitLocalMeta();
+        });
 
   return trackFirestoreWrite(
-    getSharedDocRef("conway").set(docPayload),
+    writePromise.finally(() => {
+      if (pendingFullUploadSessionId.conway === sessionId) {
+        pendingFullUploadSessionId.conway = null;
+      }
+    }),
     "conway full upload",
   );
 }

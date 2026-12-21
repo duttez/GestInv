@@ -1258,20 +1258,20 @@ async function exportExcel(fillZeros) {
     if (p.isAdded || p.isEdited) {
       worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 0 })] = {
         t: "s",
-        v: p.code,
+        v: sanitizeExcelText(p.code),
       };
       worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 1 })] = {
         t: "s",
-        v: p.name,
+        v: sanitizeExcelText(p.name),
       };
       worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 2 })] = {
         t: "s",
-        v: p.family,
+        v: sanitizeExcelText(p.family),
       };
       if (p.subFamily) {
         worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 3 })] = {
           t: "s",
-          v: p.subFamily,
+          v: sanitizeExcelText(p.subFamily),
         };
       } else {
         delete worksheet[XLSX.utils.encode_cell({ r: targetRow, c: 3 })];
@@ -1281,7 +1281,7 @@ async function exportExcel(fillZeros) {
     if (p.isAdded || p.isEdited || p.locationModified) {
       const locAddr = XLSX.utils.encode_cell({ r: targetRow, c: locCol });
       if (p.location && p.location !== "Sin asignar") {
-        worksheet[locAddr] = { t: "s", v: p.location };
+        worksheet[locAddr] = { t: "s", v: sanitizeExcelText(p.location) };
       } else if (p.isEdited) {
         delete worksheet[locAddr];
       }
@@ -1307,7 +1307,7 @@ async function exportExcel(fillZeros) {
       if (p.isAdded || p.isEdited) {
         worksheet[XLSX.utils.encode_cell({ r: targetRow, c: unitCol })] = {
           t: "s",
-          v: f.unit,
+          v: sanitizeExcelText(f.unit),
         };
       }
 
