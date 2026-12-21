@@ -12,12 +12,7 @@
  * @returns {number|null} Número parseado o null si está vacío o no es numérico.
  */
 function parseExcelNumber(val) {
-  if (val === null || val === undefined || val === "") return null;
-  if (typeof val === "number") return isNaN(val) ? null : val;
-  const cleaned = String(val).trim().replace(",", ".");
-  if (!cleaned) return null;
-  const num = Number(cleaned);
-  return isNaN(num) ? null : num;
+  return parseSpanishDecimal(val);
 }
 
 /**
@@ -48,7 +43,7 @@ function cleanFloat(num) {
  */
 function formatConwayNumber(num) {
   if (num === null || num === undefined || isNaN(num)) return "—";
-  return String(cleanFloat(num));
+  return formatSpanishDecimal(cleanFloat(num));
 }
 
 /**
@@ -73,7 +68,14 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
   });
 
   if (!rows.length) {
-    alert("El archivo Excel de Pedido Conway parece estar vacío.");
+    alert(
+      "El archivo Excel de Pedido Conway parece estar vacío.\n\n" +
+        "Para obtenerlo:\n" +
+        "1. Accede a https://burgerking.storesace.com/ e inicia sesión con el usuario y la contraseña de la empresa.\n" +
+        "2. En el menú de la izquierda, ve a Informes / Ventas / Artículos / Consumo Teórico.\n" +
+        "3. Filtra por el rango de fechas.\n" +
+        "4. Pulsa Exportar / Excel.",
+    );
     return false;
   }
 
@@ -118,7 +120,12 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
 
   if (!parsedItems.length) {
     alert(
-      'No se encontraron filas válidas que comiencen por "Ingrediente - ..." en la columna A.',
+      'No se encontraron filas válidas que comiencen por "Ingrediente - ..." en la columna A.\n\n' +
+        "Recuerda exportar el Excel desde:\n" +
+        "1. https://burgerking.storesace.com/ (usuario y contraseña de la empresa).\n" +
+        "2. Menú de la izquierda: Informes / Ventas / Artículos / Consumo Teórico.\n" +
+        "3. Filtra por el rango de fechas.\n" +
+        "4. Pulsa Exportar / Excel.",
     );
     return false;
   }
@@ -461,7 +468,10 @@ function renderConwayProducts() {
   const cardsHtml = filtered
     .map((item) => {
       const calc = computeConwayItem(item);
-      const stockVal = item.stockAlmacen !== null ? item.stockAlmacen : "";
+      const stockVal =
+        item.stockAlmacen !== null
+          ? formatSpanishDecimal(item.stockAlmacen)
+          : "";
       const badgeInfo = getConwayStatusBadge(calc);
 
       const missingClass = !calc.hasValidCoef ? " conway-missing" : "";
@@ -497,10 +507,8 @@ function renderConwayProducts() {
               <label for="conway_input_${item.id}">Stock en almacén</label>
               <input
                 id="conway_input_${item.id}"
-                type="number"
+                type="text"
                 inputmode="decimal"
-                step="any"
-                min="0"
                 placeholder="—"
                 value="${stockVal}"
                 data-conway-id="${item.id}"
@@ -546,8 +554,8 @@ function updateConwayStock(itemId, rawVal, silent = false) {
   if (rawVal === "" || rawVal === null) {
     item.stockAlmacen = null;
   } else {
-    const num = parseFloat(String(rawVal).replace(",", "."));
-    item.stockAlmacen = isNaN(num) ? null : Math.max(0, num);
+    const num = parseSpanishDecimal(rawVal);
+    item.stockAlmacen = num === null ? null : Math.max(0, num);
   }
 
   saveToStorage({ stockId: itemId, stockValue: item.stockAlmacen });
@@ -604,11 +612,13 @@ function openConwayEditModal(itemId) {
   document.getElementById("conwayEditId").value = item.id;
   document.getElementById("conwayEditIngredient").value = item.ingredient;
   document.getElementById("conwayEditQty").value =
-    item.cantidadTotal !== null ? item.cantidadTotal : 0;
+    item.cantidadTotal !== null
+      ? formatSpanishDecimal(item.cantidadTotal)
+      : "0";
   document.getElementById("conwayEditCoef").value =
-    item.coeficiente !== null ? item.coeficiente : 0;
+    item.coeficiente !== null ? formatSpanishDecimal(item.coeficiente) : "0";
   document.getElementById("conwayEditStock").value =
-    item.stockAlmacen !== null ? item.stockAlmacen : "";
+    item.stockAlmacen !== null ? formatSpanishDecimal(item.stockAlmacen) : "";
 
   document.getElementById("conwayEditModal").classList.add("show");
 }
@@ -639,7 +649,7 @@ function saveConwayEdit(e) {
   const newCoef = parseExcelNumber(
     document.getElementById("conwayEditCoef").value,
   );
-  const newStockRaw = document.getElementById("conwayEditStock").value;
+  const newStockRaw = document.getElementById("conwayEditStock").value.trim();
   const parsedStock =
     newStockRaw === "" ? null : parseExcelNumber(newStockRaw);
   const newStock =
@@ -647,6 +657,20 @@ function saveConwayEdit(e) {
 
   if (!newIngredient) {
     alert("El nombre del ingrediente no puede estar vacío.");
+    return;
+  }
+
+  if (newQty === null || newCoef === null) {
+    alert(
+      "Introduce valores numéricos válidos para la cantidad total y el coeficiente (puedes usar coma o punto para decimales).",
+    );
+    return;
+  }
+
+  if (newStockRaw !== "" && parsedStock === null) {
+    alert(
+      "El stock en almacén debe ser un número válido (puedes usar coma o punto para decimales).",
+    );
     return;
   }
 

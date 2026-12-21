@@ -976,7 +976,8 @@ footer .btn {
   margin-bottom: 6px;
 }
 
-.help-section ul {
+.help-section ul,
+.help-section ol {
   padding-left: 18px;
   display: flex;
   flex-direction: column;
@@ -984,6 +985,19 @@ footer .btn {
   font-size: 0.84rem;
   color: var(--muted);
   line-height: 1.4;
+}
+
+.help-section ul ul,
+.help-section ul ol,
+.help-section ol ul,
+.help-section ol ol {
+  margin-top: 4px;
+}
+
+.help-section a {
+  color: var(--primary);
+  text-decoration: underline;
+  word-break: break-word;
 }
 
 .help-section code {

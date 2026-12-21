@@ -107,7 +107,14 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
   });
 
   if (rows.length < 2) {
-    alert("El archivo Excel parece estar vacío.");
+    alert(
+      "El archivo Excel parece estar vacío o no cumple el formato obligatorio.\n\n" +
+        "El Excel de Inventario Mensual es aportado por uno de los supervisores de la empresa:\n" +
+        "- Fila 1: encabezados con los nombres de los campos.\n" +
+        "- Columnas A a F: Cód. Artículo, Nombre artículo, Familia, SubFamilia, Cód. Barras y Localización.\n" +
+        "- A partir de la columna G: pares de Cantidad y Unidad.\n\n" +
+        "Cualquier otro formato distinto no será leído ni entendido por la app.",
+    );
     return;
   }
 
@@ -157,7 +164,7 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
         const existingQty = row[c];
         const parsedQty =
           existingQty !== null && existingQty !== ""
-            ? Number(String(existingQty).replace(",", "."))
+            ? parseSpanishDecimal(existingQty)
             : null;
         formats.push({
           colIndex: c,
@@ -183,6 +190,18 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
       maxOriginalFormatCol,
       formats,
     });
+  }
+
+  if (!parsedProducts.length) {
+    alert(
+      "No se encontraron productos válidos en el archivo.\n\n" +
+        "Recuerda usar el Excel de Inventario Mensual aportado por un supervisor:\n" +
+        "- Fila 1: encabezados.\n" +
+        "- Columnas A a F: Cód. Artículo, Nombre artículo, Familia, SubFamilia, Cód. Barras y Localización.\n" +
+        "- Desde la columna G: pares de Cantidad y Unidad.\n\n" +
+        "Cualquier otro formato distinto no será leído ni entendido por la app.",
+    );
+    return false;
   }
 
   const sessionId =
@@ -355,12 +374,15 @@ function buildMultiLocationBreakdownHtml(product) {
     const totalVal = formats[0].value;
     const parts = locs.map((loc) => {
       const val = product.countsByLocation?.[loc]?.[0];
-      const display = val !== null && val !== undefined && !isNaN(val) ? val : "—";
+      const display =
+        val !== null && val !== undefined && !isNaN(val)
+          ? formatSpanishDecimal(val)
+          : "—";
       return `<span class="breakdown-part"><strong>${escapeHtml(loc)}:</strong> ${escapeHtml(String(display))}</span>`;
     });
     const totalDisplay =
       totalVal !== null && totalVal !== undefined && !isNaN(totalVal)
-        ? totalVal
+        ? formatSpanishDecimal(totalVal)
         : "—";
     return `
       <div class="multi-loc-breakdown" id="breakdown_${product.id}">
@@ -375,13 +397,16 @@ function buildMultiLocationBreakdownHtml(product) {
   const rows = formats.map((f, fIdx) => {
     const parts = locs.map((loc) => {
       const val = product.countsByLocation?.[loc]?.[fIdx];
-      const display = val !== null && val !== undefined && !isNaN(val) ? val : "—";
+      const display =
+        val !== null && val !== undefined && !isNaN(val)
+          ? formatSpanishDecimal(val)
+          : "—";
       return `<span class="breakdown-part"><strong>${escapeHtml(loc)}:</strong> ${escapeHtml(String(display))}</span>`;
     });
     const totalVal = f.value;
     const totalDisplay =
       totalVal !== null && totalVal !== undefined && !isNaN(totalVal)
-        ? totalVal
+        ? formatSpanishDecimal(totalVal)
         : "—";
     return `
       <div class="breakdown-row">
@@ -537,12 +562,10 @@ function renderProducts() {
       <div class="unit-field">
         <label>${escapeHtml(labelText)}</label>
         <input
-          type="number"
+          type="text"
           inputmode="decimal"
-          step="any"
-          min="0"
           placeholder="—"
-          value="${inputVal !== null && inputVal !== undefined ? inputVal : ""}"
+          value="${inputVal !== null && inputVal !== undefined ? formatSpanishDecimal(inputVal) : ""}"
           onchange="updateValue('${p.id}', ${idx}, this.value)"
           oninput="updateValue('${p.id}', ${idx}, this.value, true)"
         />
@@ -639,8 +662,8 @@ function updateValue(prodId, formatIdx, rawVal, silent = false) {
 
   let parsedVal = null;
   if (rawVal !== "" && rawVal !== null) {
-    const num = parseFloat(String(rawVal).replace(",", "."));
-    parsedVal = isNaN(num) ? null : Math.max(0, num);
+    const num = parseSpanishDecimal(rawVal);
+    parsedVal = num === null ? null : Math.max(0, num);
   }
 
   const isMultiLoc =
@@ -855,7 +878,7 @@ function addFormatRow(unit = "", value = "") {
   row.className = "format-row";
   row.innerHTML = `
     <input type="text" class="fmt-unit" placeholder="Formato (ej: Unidad)" value="${escapeHtml(unit)}" required />
-    <input type="number" class="fmt-val" step="any" min="0" placeholder="Cant. (opcional)" value="${value !== null && value !== undefined ? value : ""}" />
+    <input type="text" inputmode="decimal" class="fmt-val" placeholder="Cant. (opcional)" value="${value !== null && value !== undefined && value !== "" ? formatSpanishDecimal(value) : ""}" />
     <button type="button" class="btn btn-outline btn-sm" onclick="removeFormatRow(this)" title="Quitar formato">✕</button>
   `;
   list.appendChild(row);
@@ -973,17 +996,22 @@ function saveProductForm(e) {
   const formats = [];
   for (let i = 0; i < formatRows.length; i++) {
     const unit = formatRows[i].querySelector(".fmt-unit").value.trim();
-    const valRaw = formatRows[i].querySelector(".fmt-val").value;
+    const valRaw = formatRows[i].querySelector(".fmt-val").value.trim();
     if (!unit) {
       alert("Todos los formatos deben tener un nombre (ej: Unidad, Caja...).");
       return;
     }
-    const valNum =
-      valRaw === "" ? null : parseFloat(String(valRaw).replace(",", "."));
+    const valNum = valRaw === "" ? null : parseSpanishDecimal(valRaw);
+    if (valRaw !== "" && valNum === null) {
+      alert(
+        "Introduce una cantidad numérica válida (puedes usar coma o punto para decimales).",
+      );
+      return;
+    }
     formats.push({
       colIndex: 6 + i * 2,
       unit,
-      value: valNum !== null && !isNaN(valNum) ? Math.max(0, valNum) : null,
+      value: valNum !== null ? Math.max(0, valNum) : null,
     });
   }
 

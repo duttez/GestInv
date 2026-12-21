@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GestInv" />
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2897/2897785.png" />
-    <title>GestInv-4.2</title>
+    <title>GestInv-4.3</title>
     <link rel="manifest" href="manifest.json" />
     <!-- SheetJS para leer y escribir .xlsx en local -->
     <!--suppress JSUnresolvedLibraryURL -->
@@ -35,7 +35,7 @@
     <header>
         <div class="top-bar">
             <div class="brand-wrap">
-                <div class="file-title" id="fileNameDisplay">GestInv-4.2</div>
+                <div class="file-title" id="fileNameDisplay">GestInv-4.3</div>
                 <span class="mode-pill" id="modeBadge" style="display:none;"></span>
             </div>
             <div class="header-actions">
@@ -187,17 +187,17 @@
                 <div class="form-grid-2">
                     <div class="form-group">
                         <label for="conwayEditQty">Cantidad total (Col F)</label>
-                        <input type="number" step="any" id="conwayEditQty" required />
+                        <input type="text" inputmode="decimal" id="conwayEditQty" required />
                     </div>
                     <div class="form-group">
                         <label for="conwayEditCoef">Coeficiente</label>
-                        <input type="number" step="any" id="conwayEditCoef" required />
+                        <input type="text" inputmode="decimal" id="conwayEditCoef" required />
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="conwayEditStock">Stock en almacén</label>
-                    <input type="number" step="any" min="0" id="conwayEditStock" placeholder="Vacío" />
+                    <input type="text" inputmode="decimal" id="conwayEditStock" placeholder="Vacío" />
                 </div>
 
                 <div class="modal-actions-row">
@@ -208,10 +208,10 @@
         </div>
     </div>
 
-    <!-- Modal Añadir Artículo a Pedido Diario -->
+    <!-- Modal Añadir Artículo a Conteo Diario -->
     <div class="modal-backdrop" id="dailyAddModal">
         <div class="modal modal-lg">
-            <h3>➕ Añadir artículo al Pedido Diario</h3>
+            <h3>➕ Añadir artículo al Conteo Diario</h3>
 
             <div class="tabs" style="margin-bottom: 12px;">
                 <div class="tab active" data-daily-add-tab="catalog" onclick="switchDailyAddTab('catalog')">Del catálogo</div>
@@ -249,7 +249,7 @@
         </div>
     </div>
 
-    <!-- Modal Editar Artículo de Pedido Diario -->
+    <!-- Modal Editar Artículo de Conteo Diario -->
     <div class="modal-backdrop" id="dailyEditModal">
         <div class="modal">
             <h3>✏️ Editar artículo diario</h3>
@@ -294,11 +294,11 @@
         </div>
     </div>
 
-    <!-- Modal de validación antes de exportar Pedido Diario -->
+    <!-- Modal de validación antes de exportar Conteo Diario -->
     <div class="modal-backdrop" id="dailyExportModal">
         <div class="modal">
             <h3>⚠️ Revisión antes de exportar</h3>
-            <p id="dailyExportModalDesc">Se han detectado campos de Cajas o Unidades sin rellenar en el Pedido Diario:</p>
+            <p id="dailyExportModalDesc">Se han detectado campos de Cajas o Unidades sin rellenar en el Conteo Diario:</p>
             <div class="stat-box" id="dailyExportModalStats"></div>
             <div class="modal-actions">
                 <button class="btn btn-primary" onclick="goToDailyPending()">🔍 Ir a pendientes</button>
@@ -316,6 +316,17 @@
         <div class="modal modal-lg">
             <h3>❓ Guía rápida de uso</h3>
             <div class="help-content">
+                <div class="help-section">
+                    <h4>📱 Instalar como app en el móvil (PWA)</h4>
+                    <ul>
+                        <li><strong>Android (Chrome / Brave):</strong> abre GestInv en Chrome o Brave, toca el menú de
+                            los <strong>tres puntos (⋮)</strong> y pulsa <strong>Instalar aplicación</strong> o
+                            <strong>Añadir a pantalla de inicio</strong>.</li>
+                        <li><strong>iOS / iPhone (Safari):</strong> abre GestInv en Safari, toca el botón
+                            <strong>Compartir</strong> y selecciona <strong>Añadir a pantalla de inicio</strong>.</li>
+                    </ul>
+                </div>
+
                 <div class="help-section">
                     <h4>👥 Trabajar en equipo (o sin conexión)</h4>
                     <ul>
@@ -337,6 +348,19 @@
                 <div class="help-section">
                     <h4>📦 Inventario Mensual</h4>
                     <ul>
+                        <li><strong>Formato obligatorio del Excel:</strong> este archivo <strong>es aportado por uno de
+                                los supervisores de la empresa</strong> y debe respetar exactamente esta estructura:
+                            <ul>
+                                <li><strong>Fila 1:</strong> encabezados con los nombres de los campos.</li>
+                                <li><strong>Columnas A a F:</strong> <code>Cód. Artículo</code>,
+                                    <code>Nombre artículo</code>, <code>Familia</code>, <code>SubFamilia</code>,
+                                    <code>Cód. Barras</code> y <code>Localización</code>.</li>
+                                <li><strong>A partir de la columna G:</strong> organizadas por pares de
+                                    <code>Cantidad</code> y <code>Unidad</code>.</li>
+                            </ul>
+                            <strong>Importante:</strong> cualquier otro formato distinto no será leído ni entendido por
+                            la app.
+                        </li>
                         <li><strong>Contar por ubicaciones:</strong> si un producto está en <strong>2 o más
                                 sitios</strong> (por ejemplo, <em>Barra</em> y <em>Secos</em>), elige arriba la
                             ubicación donde estás contando. La app suma el total sola para que varios compañeros
@@ -351,29 +375,118 @@
                 </div>
 
                 <div class="help-section">
-                    <h4>🚚 Pedido Conway y 📋 Pedido Diario</h4>
+                    <h4>🚚 Pedido Conway</h4>
                     <ul>
-                        <li><strong>Pedido Conway:</strong> introduce solo el <strong>Stock en almacén</strong> y la app
-                            te dice al instante si <span class="text-success">Se recomienda pedir: X</span> o si
-                            <span class="text-danger">No se recomienda hacer pedido</span>. Si sale el aviso naranja
-                            <span class="text-warning">⚠️ Sin coeficiente</span>, tócalo para rellenar el dato que falta.</li>
-                        <li><strong>Pedido Diario:</strong> apunta <strong>Cajas</strong> y <strong>Unidades</strong> de
-                            los productos de cada día. Puedes añadir, editar o quitar artículos cuando lo necesites y
-                            vaciar los números con la papelera al día siguiente.</li>
+                        <li><strong>Cómo obtener el Excel de Conway:</strong>
+                            <ol>
+                                <li>Accede a <a href="https://burgerking.storesace.com/" target="_blank"
+                                        rel="noopener noreferrer">https://burgerking.storesace.com/</a> e inicia sesión
+                                    con el usuario y la contraseña facilitados por la empresa.</li>
+                                <li>En el menú de la izquierda, ve a <strong>Informes / Ventas / Artículos / Consumo
+                                        Teórico</strong>.</li>
+                                <li>Filtra por el <strong>rango de fechas</strong>.</li>
+                                <li>Pulsa <strong>Exportar / Excel</strong>.</li>
+                            </ol>
+                        </li>
+                        <li><strong>Cálculo al instante:</strong> introduce únicamente el <strong>Stock en
+                                almacén</strong> (con coma o punto decimal) y la app te indica al momento si
+                            <span class="text-success">Se recomienda pedir: X</span> o si
+                            <span class="text-danger">No se recomienda hacer pedido</span>.</li>
+                        <li><strong>Aviso naranja <span class="text-warning">⚠️ Sin coeficiente</span>:</strong> tócalo
+                            (o pulsa <strong>✏️ Editar</strong>) para rellenar el coeficiente que falta. También puedes
+                            tocar el aviso superior amarillo para copiar toda la lista sin coeficiente y avisar al
+                            desarrollador.</li>
+                        <li><strong>Gestión de productos:</strong> puedes <strong>modificar</strong> cualquier producto
+                            con <strong>✏️ Editar</strong> (nombre, cantidad total, coeficiente y stock en almacén) y
+                            vaciar su stock con <strong>🧹 Limpiar</strong>. <em>Nota: añadir o quitar artículos
+                                manualmente no está habilitado todavía en Pedido Conway; se cargan desde el Excel de
+                                origen.</em></li>
                     </ul>
                 </div>
 
                 <div class="help-section">
-                    <h4>⚡ Barra rápida y Exportación</h4>
+                    <h4>📋 Conteo Diario</h4>
                     <ul>
-                        <li>Al tocar cualquier casilla numérica aparece abajo la barra
-                            <strong>-10 -5 -1 +1 +5 +10</strong> para sumar o restar de un toque.</li>
-                        <li>Al acabar, pulsa el botón inferior <strong>Exportar Excel</strong> (verde) o
-                            <strong>Exportar PDF</strong> (rojo). Si queda algo vacío podrás revisarlo antes, rellenar
-                            con 0 o dejarlo en blanco, y después guardar o compartir el archivo por WhatsApp o correo.</li>
-                        <li>Si al exportar aparecen productos nuevos o cambiados, al pulsar el botón azul se copia
-                            <strong>toda la lista automáticamente al portapapeles</strong> para pegarla directamente
-                            en el aviso o mensaje.</li>
+                        <li><strong>Uso diario rápido:</strong> apunta <strong>Cajas</strong> y
+                            <strong>Unidades</strong> de los productos de cada día (con los botones <strong>−</strong> y
+                            <strong>+</strong> o escribiendo directamente en la casilla).</li>
+                        <li><strong>Empezar el día siguiente:</strong> pulsa el icono de la papelera
+                            (<strong>🗑️</strong>) o <strong>🧹 Limpiar conteo</strong> para vaciar los números del día
+                            anterior; la lista de productos se conserva intacta.</li>
+                        <li><strong>Gestión completa de la lista:</strong> <strong>se pueden añadir, quitar o modificar
+                                productos</strong> cuando se necesite. Pulsa <strong>➕ Añadir</strong> para incluir
+                            artículos del catálogo o crear uno manual, <strong>✏️ Editar</strong> para cambiar su nombre
+                            (o código si es manual) y <strong>🚫 Quitar / 🗑️ Eliminar</strong> para sacarlo de la lista.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>⚡ Barra rápida</h4>
+                    <ul>
+                        <li><strong>Ajuste numérico rápido:</strong> al tocar cualquier casilla numérica aparece abajo
+                            la barra flotante con <strong>-10</strong>, <strong>-5</strong>, <strong>-1</strong>,
+                            <strong>+1</strong>, <strong>+5</strong> y <strong>+10</strong> para sumar o restar de un
+                            toque (mínimo 0, sin cerrar el teclado del móvil).</li>
+                        <li><strong>Buscador superior:</strong> filtra al instante por nombre, código o ingrediente según
+                            el módulo activo.</li>
+                        <li><strong>Desplegables de filtro (Inventario Mensual):</strong> filtra por
+                            <strong>Familia</strong> y por <strong>Lugar</strong> para trabajar por zonas sin perderte.</li>
+                        <li><strong>Pestañas de estado:</strong> alterna entre <strong>Todos</strong>,
+                            <strong>Pendientes</strong> y <strong>Contados</strong> (o <strong>Calculados</strong> en
+                            Conway) para revisar qué falta por rellenar.</li>
+                        <li><strong>Botones rápidos en Conteo Diario:</strong> cada casilla de <em>Cajas</em> y
+                            <em>Unidades</em> incluye botones <strong>−</strong> y <strong>+</strong> de un toque.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>📤 Exportación</h4>
+                    <ul>
+                        <li><strong>Exportar en Excel o PDF:</strong> al acabar, pulsa el botón inferior verde
+                            (<strong>Exportar Excel</strong>) o rojo (<strong>Exportar PDF</strong>). Si queda alguna
+                            casilla vacía podrás revisarla antes, rellenarla con 0 o dejarla en blanco, y después
+                            guardar o compartir el archivo por WhatsApp o correo.</li>
+                        <li><strong>Aviso de novedades al exportar:</strong> si aparecen productos nuevos o cambiados,
+                            al pulsar el botón azul (<strong>📋 Copiar novedades y avisar</strong>) se copia
+                            <strong>toda la lista automáticamente al portapapeles</strong> para pegarla directamente en
+                            el aviso o mensaje.</li>
+                    </ul>
+                </div>
+
+                <div class="help-section">
+                    <h4>🧭 Iconos de la barra superior</h4>
+                    <ul>
+                        <li><strong>🗑️ Papelera:</strong> en <strong>Conteo Diario</strong> vacía los números
+                            (<em>Cajas</em> y <em>Unidades</em>) conservando la lista de productos. En
+                            <strong>Inventario Mensual</strong> o <strong>Pedido Conway</strong>, si estás sincronizado
+                            con conexión, abre el aviso para finalizar la sesión compartida en todos los dispositivos; en
+                            modo local o sin conexión borra la sesión guardada en ese móvil.</li>
+                        <li><strong>☀️ / 🌙 Modo claro y oscuro:</strong> permite cambiar el tema manualmente en
+                            cualquier momento y <strong>también se adapta automáticamente al modo del
+                                dispositivo</strong> si no has elegido uno.</li>
+                        <li><strong>✉️ Contacto con el desarrollador:</strong> sirve para enviar avisos de fallos,
+                            productos nuevos o sugerencias de mejora (sin necesitar usar tu correo personal). Al pulsar
+                            <strong>Enviar aviso o mejora</strong> se abrirá una página de <strong>GitHub</strong>:
+                            <ol>
+                                <li><strong>Iniciar sesión:</strong> si no tienes sesión iniciada, te pedirá entrar en
+                                    GitHub (<em>Sign in to GitHub</em>); puedes entrar directamente con tu cuenta de
+                                    Google pulsando <strong><code>Continue with Google</code></strong> (o
+                                    <strong><code>Continue with Apple</code></strong> si usas iPhone).</li>
+                                <li><strong>Escribir el aviso (<em>Create new issue</em>):</strong>
+                                    <ul>
+                                        <li>En <strong><code>Add a title</code></strong> (arriba), escribe un título
+                                            corto que resuma el aviso (por ejemplo: <em>Productos nuevos en
+                                                inventario</em> o <em>Fallo en coeficiente Conway</em>).</li>
+                                        <li>En <strong><code>Add a description</code></strong> (recuadro grande de
+                                            abajo), pega lo que se haya copiado al portapapeles (si vienes de un aviso
+                                            de novedades o de falta de coeficiente) y explica brevemente qué hay que
+                                            modificar.</li>
+                                        <li>Por último, pulsa el botón verde <strong><code>Create</code></strong> (abajo
+                                            a la derecha) para enviarlo.</li>
+                                    </ul>
+                                </li>
+                            </ol>
+                        </li>
                     </ul>
                 </div>
             </div>

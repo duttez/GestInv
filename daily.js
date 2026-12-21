@@ -258,7 +258,7 @@ function renderDailyProducts() {
 
   const toolbarHtml = `
     <div class="daily-toolbar">
-      <span class="daily-summary">${allItems.length} ${allItems.length === 1 ? "artículo" : "artículos"} en Pedido Diario</span>
+      <span class="daily-summary">${allItems.length} ${allItems.length === 1 ? "artículo" : "artículos"} en Conteo Diario</span>
       <div class="daily-toolbar-actions">
         <button type="button" class="btn btn-outline btn-sm" onclick="clearDailyCounts()">🧹 Limpiar conteo</button>
       </div>
@@ -268,7 +268,7 @@ function renderDailyProducts() {
   if (filtered.length === 0) {
     const emptyMsg =
       allItems.length === 0
-        ? "No hay artículos en el Pedido Diario. Pulsa ➕ Añadir para incluir productos del catálogo o crear uno nuevo."
+        ? "No hay artículos en el Conteo Diario. Pulsa ➕ Añadir para incluir productos del catálogo o crear uno nuevo."
         : "No hay artículos que coincidan con el filtro actual.";
     container.innerHTML = `${toolbarHtml}<div class="empty-state"><p>${emptyMsg}</p></div>`;
     updateQuickBarVisibility();
@@ -303,8 +303,8 @@ function renderDailyProducts() {
         : "";
       const removeLabel = item.isCustom ? "🗑️ Eliminar" : "🚫 Quitar";
       const removeTitle = item.isCustom
-        ? "Eliminar este artículo manual del Pedido Diario"
-        : "Desactivar este artículo en Pedido Diario (no se borra del catálogo)";
+        ? "Eliminar este artículo manual del Conteo Diario"
+        : "Desactivar este artículo en Conteo Diario (no se borra del catálogo)";
 
       return `
       <div class="product-card daily-card ${cardStatusClass}" id="daily_card_${domId}">
@@ -454,12 +454,12 @@ function updateDailyCount(code, field, rawVal, silent = false) {
 function clearDailyCounts() {
   const items = getDailyItems();
   if (!items.length) {
-    showToast("No hay artículos en el Pedido Diario para limpiar.", 3000);
+    showToast("No hay artículos en el Conteo Diario para limpiar.", 3000);
     return;
   }
   if (
     !confirm(
-      "¿Seguro que quieres vaciar los conteos (Cajas y Unidades) de todos los artículos del Pedido Diario? La lista de productos no se borrará.",
+      "¿Seguro que quieres vaciar los conteos (Cajas y Unidades) de todos los artículos del Conteo Diario? La lista de productos no se borrará.",
     )
   ) {
     return;
@@ -614,7 +614,7 @@ function activateCatalogItemInDaily(code) {
   renderDailyCatalogPicker();
 
   const label = (entry.nombre || code).trim();
-  showToast(`✅ "${label}" añadido al Pedido Diario.`, 3000);
+  showToast(`✅ "${label}" añadido al Conteo Diario.`, 3000);
 }
 
 /**
@@ -637,7 +637,7 @@ function saveDailyNewItem(e) {
     const existingName = (catalog[codeRaw]?.nombre || codeRaw).trim();
     if (
       confirm(
-        `El código "${codeRaw}" ya existe en el catálogo (${existingName}). ¿Quieres añadir ese artículo existente al Pedido Diario?`,
+        `El código "${codeRaw}" ya existe en el catálogo (${existingName}). ¿Quieres añadir ese artículo existente al Conteo Diario?`,
       )
     ) {
       activateCatalogItemInDaily(codeRaw);
@@ -650,7 +650,7 @@ function saveDailyNewItem(e) {
   const custom = loadDailyCustomizations();
 
   if (findDailyItem(finalCode)) {
-    alert(`Ya existe un artículo con el código "${finalCode}" en el Pedido Diario.`);
+    alert(`Ya existe un artículo con el código "${finalCode}" en el Conteo Diario.`);
     return;
   }
 
@@ -666,7 +666,7 @@ function saveDailyNewItem(e) {
   updateDailyCounters();
   renderDailyProducts();
   closeDailyAddModal();
-  showToast(`✅ "${nameRaw}" añadido al Pedido Diario.`, 3000);
+  showToast(`✅ "${nameRaw}" añadido al Conteo Diario.`, 3000);
 }
 
 /**
@@ -778,8 +778,8 @@ function removeDailyItem(code) {
   if (!item) return;
 
   const msg = item.isCustom
-    ? `¿Seguro que quieres eliminar el artículo manual "${item.nombre}" del Pedido Diario?`
-    : `¿Quitar "${item.nombre}" del Pedido Diario? Seguirá existiendo en el catálogo y podrás volver a añadirlo cuando quieras.`;
+    ? `¿Seguro que quieres eliminar el artículo manual "${item.nombre}" del Conteo Diario?`
+    : `¿Quitar "${item.nombre}" del Conteo Diario? Seguirá existiendo en el catálogo y podrás volver a añadirlo cuando quieras.`;
 
   if (!confirm(msg)) return;
 
@@ -802,7 +802,7 @@ function removeDailyItem(code) {
 
   updateDailyCounters();
   renderDailyProducts();
-  showToast(`"${item.nombre}" quitado del Pedido Diario.`, 3000);
+  showToast(`"${item.nombre}" quitado del Conteo Diario.`, 3000);
 }
 
 // ==========================================
@@ -818,7 +818,7 @@ function removeDailyItem(code) {
 function checkBeforeDailyExport(format = "excel") {
   const items = getDailyItems();
   if (!items.length) {
-    alert("No hay artículos en el Pedido Diario para exportar.");
+    alert("No hay artículos en el Conteo Diario para exportar.");
     return;
   }
 
@@ -844,7 +844,7 @@ function checkBeforeDailyExport(format = "excel") {
 
   const descEl = document.getElementById("dailyExportModalDesc");
   if (descEl) {
-    descEl.textContent = `Se han detectado campos de Cajas o Unidades sin rellenar antes de exportar el Pedido Diario a ${formatLabel}:`;
+    descEl.textContent = `Se han detectado campos de Cajas o Unidades sin rellenar antes de exportar el Conteo Diario a ${formatLabel}:`;
   }
 
   const statsEl = document.getElementById("dailyExportModalStats");
@@ -932,7 +932,7 @@ function buildDailyNovedadesSummary() {
       )
     : [];
   if (manualItems.length) {
-    lines.push("Productos manuales añadidos en Pedido Diario:");
+    lines.push("Productos manuales añadidos en Conteo Diario:");
     manualItems.forEach((item) => {
       const code = String(item.code || "S/C").trim() || "S/C";
       const name = String(item.nombre || "Sin nombre").trim() || "Sin nombre";
@@ -946,7 +946,7 @@ function buildDailyNovedadesSummary() {
   );
   if (editedEntries.length) {
     if (lines.length) lines.push("");
-    lines.push("Nombres editados en Pedido Diario:");
+    lines.push("Nombres editados en Conteo Diario:");
     editedEntries.forEach(([code, ov]) => {
       const baseName = String(catalog?.[code]?.nombre || "").trim();
       const newName = ov.nombre.trim();
@@ -960,7 +960,7 @@ function buildDailyNovedadesSummary() {
     .map(([code]) => code);
   if (activatedCodes.length) {
     if (lines.length) lines.push("");
-    lines.push("Artículos del catálogo añadidos a Pedido Diario:");
+    lines.push("Artículos del catálogo añadidos a Conteo Diario:");
     activatedCodes.forEach((code) => {
       const name =
         String(
@@ -975,7 +975,7 @@ function buildDailyNovedadesSummary() {
     .map(([code]) => code);
   if (removedCodes.length) {
     if (lines.length) lines.push("");
-    lines.push("Artículos quitados del Pedido Diario:");
+    lines.push("Artículos quitados del Conteo Diario:");
     removedCodes.forEach((code) => {
       const name =
         String(
@@ -1019,8 +1019,8 @@ function buildDailyExportData(fillZeros = false) {
   });
 
   return {
-    title: `Pedido Diario (${dd}/${mm}/${yyyy})`,
-    fileNameBase: `PEDIDO_DIARIO_${yyyy}-${mm}-${dd}`,
+    title: `Conteo Diario (${dd}/${mm}/${yyyy})`,
+    fileNameBase: `CONTEO_DIARIO_${yyyy}-${mm}-${dd}`,
     headers,
     rows,
     items,
@@ -1038,7 +1038,7 @@ async function exportDailyExcel(fillZeros = false) {
 
   const data = buildDailyExportData(fillZeros);
   if (!data.items.length) {
-    alert("No hay artículos en el Pedido Diario para exportar.");
+    alert("No hay artículos en el Conteo Diario para exportar.");
     return;
   }
 
@@ -1051,7 +1051,7 @@ async function exportDailyExcel(fillZeros = false) {
     { wch: 12 },
     { wch: 12 },
   ];
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Pedido Diario");
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Conteo Diario");
 
   const outFileName = `${data.fileNameBase}.xlsx`;
   await shareOrDownloadWorkbook(workbook, outFileName);

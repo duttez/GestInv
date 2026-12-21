@@ -55,7 +55,10 @@ function setupEventListeners() {
 
   // Guarda el último campo numérico enfocado para que la barra rápida sepa sobre qué input actuar.
   document.addEventListener("focusin", (e) => {
-    if (e.target && e.target.matches("#appContent input[type='number']")) {
+    if (
+      e.target &&
+      e.target.matches("#appContent input[type='number'], #appContent input[inputmode='decimal']")
+    ) {
       lastFocusedInput = e.target;
       updateQuickBarVisibility();
     }
@@ -236,7 +239,7 @@ function refreshAfterRemoteUpdate(targetMode) {
   const isTypingNumber =
     focusedEl &&
     focusedEl.matches &&
-    focusedEl.matches("#appContent input[type='number']");
+    focusedEl.matches("#appContent input[type='number'], #appContent input[inputmode='decimal']");
 
   if (targetMode === "inventory") {
     populateInventoryFilters();
@@ -307,7 +310,7 @@ function refreshDailyViewPreservingFocus() {
   const focusedId =
     focusedEl &&
     focusedEl.matches &&
-    focusedEl.matches("#appContent input[type='number']")
+    focusedEl.matches("#appContent input[type='number'], #appContent input[inputmode='decimal']")
       ? focusedEl.id
       : null;
 
@@ -496,7 +499,7 @@ function showHomeScreen() {
   lastFocusedInput = null;
   updateQuickBarVisibility();
 
-  document.getElementById("fileNameDisplay").textContent = "GestInv-4.2";
+  document.getElementById("fileNameDisplay").textContent = "GestInv-4.3";
   document.getElementById("modeBadge").style.display = "none";
   document.getElementById("filterArea").style.display = "none";
   document.getElementById("footerBar").style.display = "none";
@@ -584,7 +587,7 @@ function showHomeScreen() {
         <span class="home-badge">${isCloudAuth ? "☁️ Trabajo en equipo activo · Funciona sin conexión" : "🔒 Modo local · Funciona sin conexión"}</span>
         <h1>GestInv</h1>
         <p>
-          Haz el inventario mensual, calcula el pedido Conway y apunta el pedido diario desde el móvil.
+          Haz el inventario mensual, calcula el pedido Conway y apunta el conteo diario desde el móvil.
           Todo se guarda al momento y, si inicias sesión, el equipo trabaja a la vez sin pisarse.
         </p>
 
@@ -594,7 +597,7 @@ function showHomeScreen() {
             onclick="triggerFileSelect('inventory')">
             <span class="mode-icon">${invLocked ? "🔒" : "📦"}</span>
             <span class="mode-title">${invLocked ? "Inventario en marcha en equipo" : "Cargar Inventario Mensual (.xlsx)"}</span>
-            <span class="mode-sub">${invLocked ? `Archivo abierto: ${escapeHtml(invInfo.fileName || "Excel compartido")}. Únete para contar a la vez o finaliza la sesión al cambiar de mes.` : "Solo una persona sube el Excel. Después el resto se une y cuenta en cada ubicación."}</span>
+            <span class="mode-sub">${invLocked ? `Archivo abierto: ${escapeHtml(invInfo.fileName || "Excel compartido")}. Únete para contar a la vez o finaliza la sesión al cambiar de mes.` : "Excel aportado por un supervisor (formato fijo A–F + pares desde G). Solo una persona lo sube y el resto se une."}</span>
           </button>
 
           <button type="button" id="uploadConwayBtn" class="mode-btn conway-btn${conwayLocked ? " is-locked" : ""}"
@@ -602,12 +605,12 @@ function showHomeScreen() {
             onclick="triggerFileSelect('conway')">
             <span class="mode-icon">${conwayLocked ? "🔒" : "🚚"}</span>
             <span class="mode-title">${conwayLocked ? "Pedido Conway en marcha en equipo" : "Cargar Pedido Conway (.xlsx)"}</span>
-            <span class="mode-sub">${conwayLocked ? `Archivo abierto: ${escapeHtml(conwayInfo.fileName || "Excel compartido")}. Únete para calcular a la vez o finaliza la sesión al terminar.` : "Puede usarse a la vez que el Inventario. Solo una persona sube el Excel y el resto se une."}</span>
+            <span class="mode-sub">${conwayLocked ? `Archivo abierto: ${escapeHtml(conwayInfo.fileName || "Excel compartido")}. Únete para calcular a la vez o finaliza la sesión al terminar.` : "Obtenido en StoresAce (Informes / Ventas / Artículos / Consumo Teórico). Compatible en paralelo con Inventario."}</span>
           </button>
 
           <button type="button" class="mode-btn daily-btn" onclick="openDailyMode()">
             <span class="mode-icon">📋</span>
-            <span class="mode-title">Pedido Diario</span>
+            <span class="mode-title">Conteo Diario</span>
             <span class="mode-sub">Apunta cajas y unidades de los productos de cada día y expórtalo en Excel o PDF.</span>
           </button>
         </div>
@@ -617,10 +620,11 @@ function showHomeScreen() {
         <h3>Cómo empezar en un minuto</h3>
         <ol>
           <li><strong>Inicia sesión en equipo:</strong> pulsa el botón de arriba a la derecha para compartir datos en tiempo real. Si no tienes conexión, puedes seguir usando la app solo en tu móvil.</li>
+          <li><strong>Excel de Inventario Mensual (formato obligatorio):</strong> es aportado por uno de los supervisores de la empresa. Fila 1: encabezados; columnas A a F: <em>Cód. Artículo</em>, <em>Nombre artículo</em>, <em>Familia</em>, <em>SubFamilia</em>, <em>Cód. Barras</em> y <em>Localización</em>; desde la columna G: pares de <em>Cantidad</em> y <em>Unidad</em>. <strong>Cualquier otro formato distinto no será leído ni entendido por la app.</strong></li>
+          <li><strong>Cómo obtener el Excel de Pedido Conway:</strong> entra en <strong>https://burgerking.storesace.com/</strong> con el usuario y la contraseña de la empresa → menú izquierdo <strong>Informes / Ventas / Artículos / Consumo Teórico</strong> → filtra el <strong>rango de fechas</strong> → pulsa <strong>Exportar / Excel</strong>.</li>
           <li><strong>Una sola carga por módulo:</strong> una persona sube el Excel y el resto pulsa <strong>Unirse a la sesión activa</strong>. Inventario Mensual y Pedido Conway pueden usarse a la vez por distintos compañeros.</li>
-          <li><strong>Productos en varias ubicaciones:</strong> si un artículo está en 2 o más sitios, elige la ubicación donde estás contando y la app suma el total sola para que nadie pise el conteo de otro.</li>
           <li><strong>Exporta y cierra el mes:</strong> abajo tienes los botones para sacar el archivo en <strong>Excel</strong> o <strong>PDF</strong>. Al terminar el mes, pulsa <strong>Finalizar sesión compartida</strong> para poder subir el siguiente Excel.</li>
-          <li><strong>Más ayuda:</strong> pulsa <strong>❓</strong> para ver la guía completa o <strong>✉️</strong> para avisar de un fallo, un producto nuevo o una mejora.</li>
+          <li><strong>Más ayuda:</strong> pulsa <strong>❓</strong> para ver la guía completa (incluido cómo instalarla como app en el móvil) o <strong>✉️</strong> para avisar de un fallo, un producto nuevo o una mejora.</li>
         </ol>
       </section>
     </div>
@@ -955,14 +959,14 @@ function initUI() {
   const addBtn = document.getElementById("addProductBtn");
 
   if (activeView === "daily") {
-    document.getElementById("fileNameDisplay").textContent = "Pedido Diario";
+    document.getElementById("fileNameDisplay").textContent = "Conteo Diario";
     document.getElementById("filterArea").style.display = "block";
     document.getElementById("footerBar").style.display = "flex";
     document.getElementById("homeBtn").style.display = "inline-flex";
     resetBtn.style.display = "inline-flex";
     resetBtn.title = "Limpiar conteo diario (dejar vacío)";
     addBtn.style.display = "inline-flex";
-    addBtn.title = "Añadir artículo al Pedido Diario";
+    addBtn.title = "Añadir artículo al Conteo Diario";
 
     modeBadge.style.display = "inline-block";
     modeBadge.textContent = "Diario";
@@ -1168,14 +1172,16 @@ function applyQuickDelta(delta) {
   }
 
   const raw = lastFocusedInput.value;
-  const current =
-    raw === "" || raw === null ? 0 : parseFloat(String(raw).replace(",", "."));
-  const safeCurrent = isNaN(current) ? 0 : current;
+  const parsedCurrent = parseSpanishDecimal(raw);
+  const safeCurrent = parsedCurrent === null ? 0 : parsedCurrent;
 
   let next = Math.round((safeCurrent + delta) * 10000) / 10000;
   if (next < 0) next = 0; // Mínimo 0 tanto en Inventario como en Stock Conway
 
-  lastFocusedInput.value = String(next);
+  lastFocusedInput.value =
+    lastFocusedInput.getAttribute("inputmode") === "decimal"
+      ? formatSpanishDecimal(next)
+      : String(next);
   lastFocusedInput.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -1264,7 +1270,7 @@ async function openContactModal() {
   if (titleEl) {
     if (activeView === "daily" || hasDailyOnlyOnHome) {
       titleEl.textContent =
-        "📋 Cambios y altas manuales en Pedido Diario";
+        "📋 Cambios y altas manuales en Conteo Diario";
     } else if (state.mode === "conway") {
       titleEl.textContent = "⚠️ Productos sin coeficiente asignado";
     } else {
@@ -1432,13 +1438,13 @@ function detectCatalogChangesForMode(mode) {
         items.push({
           category: "modified",
           label: "Coeficiente asignado",
-          detail: `${code} · ${ing}: sin coef. → ${itemCoef}`,
+          detail: `${code} · ${ing}: sin coef. → ${formatSpanishDecimal(itemCoef)}`,
         });
       } else if (itemCoef !== catCoef) {
         items.push({
           category: "modified",
           label: "Coeficiente modificado",
-          detail: `${code} · ${ing}: ${catCoef} → ${itemCoef}`,
+          detail: `${code} · ${ing}: ${formatSpanishDecimal(catCoef)} → ${formatSpanishDecimal(itemCoef)}`,
         });
       }
 
@@ -1466,7 +1472,7 @@ function detectCatalogChangesForMode(mode) {
       const name = String(entry.nombre || "Sin nombre").trim() || "Sin nombre";
       items.push({
         category: "new",
-        label: "Alta manual en Pedido Diario",
+        label: "Alta manual en Conteo Diario",
         detail: `${code || "S/C"} · ${name}`,
       });
     });
@@ -1532,7 +1538,7 @@ function buildChangesReviewSummary(mode, detectedItems) {
   const modeNames = {
     inventory: "Inventario Mensual",
     conway: "Pedido Conway",
-    daily: "Pedido Diario",
+    daily: "Conteo Diario",
   };
   const baseSummary = buildNovedadesSummary();
   const extraLines = detectedItems
@@ -1550,7 +1556,7 @@ function buildChangesReviewSummary(mode, detectedItems) {
       if (entry.label === "Nombre modificado") {
         return (
           mode !== "daily" ||
-          !baseSummary.includes("Nombres editados en Pedido Diario:")
+          !baseSummary.includes("Nombres editados en Conteo Diario:")
         );
       }
       return !codeKey || !baseSummary.includes(codeKey);
@@ -1826,4 +1832,46 @@ function escapeHtml(str) {
         "'": "&#39;",
       })[m],
   );
+}
+
+/**
+ * Convierte una entrada de texto o número (con coma o punto decimal) en número JavaScript válido.
+ * Soporta también cadenas en formato español con separador de miles (ej. "1.234,56").
+ * @param {string|number|null|undefined} raw Valor de entrada.
+ * @returns {number|null} Número válido o null si está vacío o no es parseable.
+ */
+function parseSpanishDecimal(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return isNaN(raw) || !isFinite(raw) ? null : raw;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+
+  let normalized = trimmed.replace(/\s+/g, "");
+  const lastComma = normalized.lastIndexOf(",");
+  const lastDot = normalized.lastIndexOf(".");
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      normalized = normalized.replace(/\./g, "").replace(",", ".");
+    } else {
+      normalized = normalized.replace(/,/g, "");
+    }
+  } else if (lastComma !== -1) {
+    normalized = normalized.replace(",", ".");
+  }
+
+  const num = Number(normalized);
+  return isNaN(num) || !isFinite(num) ? null : num;
+}
+
+/**
+ * Formatea un número para mostrarlo al usuario usando coma decimal española (ej. 1.5 -> "1,5").
+ * @param {string|number|null|undefined} num Valor numérico a formatear.
+ * @returns {string} Representación con coma decimal o cadena vacía si no hay valor válido.
+ */
+function formatSpanishDecimal(num) {
+  if (num === null || num === undefined || num === "") return "";
+  const parsed = typeof num === "number" ? num : parseSpanishDecimal(num);
+  if (parsed === null || isNaN(parsed) || !isFinite(parsed)) return "";
+  const clean = parseFloat(parsed.toPrecision(12));
+  return String(clean).replace(".", ",");
 }

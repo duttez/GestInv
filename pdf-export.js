@@ -273,7 +273,11 @@ async function exportInventoryPdf(fillZeros = false) {
             .map((f, fIdx) => {
               const hasVal =
                 f.value !== null && f.value !== undefined && !isNaN(f.value);
-              const valText = hasVal ? String(f.value) : fillZeros ? "0" : "—";
+              const valText = hasVal
+                ? formatSpanishDecimal(f.value)
+                : fillZeros
+                  ? "0"
+                  : "—";
               if (!isMultiLoc) {
                 return `${f.unit}: ${valText}`;
               }
@@ -283,7 +287,7 @@ async function exportInventoryPdf(fillZeros = false) {
                   rawLocVal !== null &&
                   rawLocVal !== undefined &&
                   !isNaN(rawLocVal);
-                return `${loc}: ${locHasVal ? rawLocVal : fillZeros ? "0" : "—"}`;
+                return `${loc}: ${locHasVal ? formatSpanishDecimal(rawLocVal) : fillZeros ? "0" : "—"}`;
               });
               return `${f.unit}: ${valText} (${detailParts.join(" · ")})`;
             })
@@ -515,7 +519,7 @@ async function exportConwayPdf(fillZeros = false) {
 async function exportDailyPdf(fillZeros = false) {
   const data = buildDailyExportData(fillZeros);
   if (!data.items.length) {
-    alert("No hay artículos en el Pedido Diario para exportar.");
+    alert("No hay artículos en el Conteo Diario para exportar.");
     return;
   }
 
@@ -592,7 +596,7 @@ async function exportDailyPdf(fillZeros = false) {
       },
     });
 
-    addPdfPageFooters(doc, `GestInv · Pedido Diario · ${outFileName}`);
+    addPdfPageFooters(doc, `GestInv · Conteo Diario · ${outFileName}`);
     await shareOrDownloadPdf(doc, outFileName);
     showToast(`✅ Exportado ${outFileName}`, 3500);
   } catch (err) {
