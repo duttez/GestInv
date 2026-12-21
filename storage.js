@@ -13,6 +13,91 @@ const DAILY_COUNTS_KEY = "gestinv_daily_counts_v1";
 const DAILY_CUSTOM_KEY = "gestinv_daily_custom_v1";
 const PENDING_LOCAL_SYNC_KEY = "gestinv_pending_local_sync";
 
+const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const RESERVED_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+let lastQuotaToastAt = 0;
+
+function isPlainObject(val) {
+  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+}
+
+function isSafeObjectKey(key) {
+  return (
+    typeof key === "string" &&
+    key.length > 0 &&
+    !RESERVED_OBJECT_KEYS.has(key)
+  );
+}
+
+function sanitizeEntityId(rawId, fallbackPrefix = "item", fallbackIndex = 0) {
+  const str = String(rawId ?? "").trim();
+  if (SAFE_ENTITY_ID_RE.test(str) && !RESERVED_OBJECT_KEYS.has(str)) {
+    return str;
+  }
+  const cleaned = str.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+  if (cleaned && SAFE_ENTITY_ID_RE.test(cleaned) && !RESERVED_OBJECT_KEYS.has(cleaned)) {
+    return cleaned;
+  }
+  return `${fallbackPrefix}_${fallbackIndex}`;
+}
+
+function toFiniteNonNegOrNull(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? Math.max(0, num) : null;
+}
+
+function toFiniteNumberOrFallback(raw, fallback = 0) {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (err) {
+    console.warn(`Error leyendo localStorage (${key}):`, err);
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    console.warn(`Error guardando localStorage (${key}):`, err);
+    const isQuota =
+      err &&
+      (err.name === "QuotaExceededError" ||
+        err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+        err.code === 22 ||
+        err.code === 1014);
+    if (isQuota && typeof showToast === "function") {
+      const now = Date.now();
+      if (now - lastQuotaToastAt > 10000) {
+        lastQuotaToastAt = now;
+        showToast(
+          "⚠️ Memoria local llena: no se pudieron guardar los últimos cambios en este dispositivo. Exporta tu trabajo o libera espacio.",
+          6000,
+        );
+      }
+    }
+    return false;
+  }
+}
+
+function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch (err) {
+    console.warn(`Error eliminando localStorage (${key}):`, err);
+    return false;
+  }
+}
+
 // Estado global en memoria compartido entre los módulos de la aplicación.
 let state = createEmptyState();
 
@@ -66,10 +151,10 @@ function createEmptyPendingLocalSync() {
 function loadPendingLocalSync() {
   const fallback = createEmptyPendingLocalSync();
   try {
-    const raw = localStorage.getItem(PENDING_LOCAL_SYNC_KEY);
+    const raw = safeStorageGet(PENDING_LOCAL_SYNC_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!isPlainObject(parsed)) {
       return fallback;
     }
     const inventory = Boolean(parsed.inventory);
@@ -121,11 +206,7 @@ function savePendingLocalSync(flag) {
   normalized.pending = Boolean(
     normalized.inventory || normalized.conway || normalized.daily,
   );
-  try {
-    localStorage.setItem(PENDING_LOCAL_SYNC_KEY, JSON.stringify(normalized));
-  } catch (err) {
-    console.warn("Error guardando gestinv_pending_local_sync:", err);
-  }
+  safeStorageSet(PENDING_LOCAL_SYNC_KEY, JSON.stringify(normalized));
 }
 
 /**
@@ -157,39 +238,45 @@ function markPendingLocalSync(area, details = {}) {
   const flag = loadPendingLocalSync();
   if (area === "inventory") {
     flag.inventory = true;
-    if (details.countKey) {
+    if (details.countKey && isSafeObjectKey(details.countKey)) {
       flag.inventoryCounts[details.countKey] =
         details.countValue !== undefined ? details.countValue : null;
     }
-    if (details.countsPatch && typeof details.countsPatch === "object") {
-      Object.assign(flag.inventoryCounts, details.countsPatch);
+    if (isPlainObject(details.countsPatch)) {
+      Object.keys(details.countsPatch).forEach((k) => {
+        if (isSafeObjectKey(k)) flag.inventoryCounts[k] = details.countsPatch[k];
+      });
     }
     if (details.metadataChanged) {
       flag.inventoryMetaDirty = true;
     }
   } else if (area === "conway") {
     flag.conway = true;
-    if (details.stockId) {
+    if (details.stockId && isSafeObjectKey(details.stockId)) {
       flag.conwayStocks[details.stockId] =
         details.stockValue !== undefined ? details.stockValue : null;
     }
-    if (details.stocksPatch && typeof details.stocksPatch === "object") {
-      Object.assign(flag.conwayStocks, details.stocksPatch);
+    if (isPlainObject(details.stocksPatch)) {
+      Object.keys(details.stocksPatch).forEach((k) => {
+        if (isSafeObjectKey(k)) flag.conwayStocks[k] = details.stocksPatch[k];
+      });
     }
     if (details.metadataChanged) {
       flag.conwayMetaDirty = true;
     }
   } else if (area === "daily") {
     flag.daily = true;
-    if (details.deletedCode) {
+    if (details.deletedCode && isSafeObjectKey(details.deletedCode)) {
       flag.dailyCounts[details.deletedCode] = "__DELETE__";
-    } else if (details.changedCode) {
+    } else if (details.changedCode && isSafeObjectKey(details.changedCode)) {
       flag.dailyCounts[details.changedCode] = details.countEntry || {
         cajas: null,
         unidades: null,
       };
-    } else if (details.countsPatch && typeof details.countsPatch === "object") {
-      Object.assign(flag.dailyCounts, details.countsPatch);
+    } else if (isPlainObject(details.countsPatch)) {
+      Object.keys(details.countsPatch).forEach((k) => {
+        if (isSafeObjectKey(k)) flag.dailyCounts[k] = details.countsPatch[k];
+      });
     }
     if (details.customDirty) {
       flag.dailyCustomDirty = true;
@@ -276,11 +363,7 @@ function hasActiveSession() {
  * @param {{fullOverwrite?: boolean, metadataChanged?: boolean, countKey?: string, countValue?: number|null, countsPatch?: Object, stockId?: string, stockValue?: number|null, stocksPatch?: Object, skipPendingFlag?: boolean}} [syncOptions={}]
  */
 function saveToStorage(syncOptions = {}) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn("Error guardando en localStorage:", err);
-  }
+  safeStorageSet(STORAGE_KEY, JSON.stringify(state));
 
   const isRemote =
     typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
@@ -322,11 +405,7 @@ function saveToStorage(syncOptions = {}) {
  * Utilizado al aplicar snapshots remotos.
  */
 function writeStateToLocalOnly() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn("Error guardando en localStorage:", err);
-  }
+  safeStorageSet(STORAGE_KEY, JSON.stringify(state));
 }
 
 /**
@@ -336,7 +415,7 @@ function writeStateToLocalOnly() {
  * @returns {Object} Estado cargado en memoria (vacío si no había sesión válida).
  */
 function loadFromStorage() {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = safeStorageGet(STORAGE_KEY);
   if (!raw) {
     const migrated = migrateLegacyStorage();
     if (migrated) {
@@ -345,7 +424,7 @@ function loadFromStorage() {
         state.products.forEach((p) => normalizeProductLocationCounts(p));
       }
       writeStateToLocalOnly();
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      safeStorageRemove(LEGACY_STORAGE_KEY);
       return state;
     }
     state = createEmptyState();
@@ -354,12 +433,101 @@ function loadFromStorage() {
 
   try {
     const parsed = JSON.parse(raw);
-    state = { ...createEmptyState(), ...parsed };
-    if (Array.isArray(state.products)) {
-      state.products.forEach((p) => normalizeProductLocationCounts(p));
+    if (!isPlainObject(parsed)) {
+      safeStorageRemove(STORAGE_KEY);
+      state = createEmptyState();
+      return state;
     }
+    const base = createEmptyState();
+    const safeProducts = Array.isArray(parsed.products)
+      ? parsed.products
+          .filter((p) => isPlainObject(p))
+          .map((p, idx) => ({
+            ...p,
+            id: sanitizeEntityId(p.id, "prod", idx),
+            code: typeof p.code === "string" ? p.code : String(p.code ?? ""),
+            name: typeof p.name === "string" ? p.name : String(p.name ?? ""),
+            family:
+              typeof p.family === "string" && p.family
+                ? p.family
+                : "Sin familia",
+            subFamily:
+              typeof p.subFamily === "string"
+                ? p.subFamily
+                : String(p.subFamily ?? ""),
+            location:
+              typeof p.location === "string" && p.location
+                ? p.location
+                : "Sin asignar",
+            formats: Array.isArray(p.formats)
+              ? p.formats
+                  .filter((f) => isPlainObject(f))
+                  .map((f) => ({
+                    colIndex: Number.isInteger(f.colIndex) ? f.colIndex : 6,
+                    unit: typeof f.unit === "string" ? f.unit : String(f.unit ?? ""),
+                    value: toFiniteNonNegOrNull(f.value),
+                  }))
+              : [],
+          }))
+      : [];
+    const safeConway = Array.isArray(parsed.conwayItems)
+      ? parsed.conwayItems
+          .filter((i) => isPlainObject(i))
+          .map((i, idx) => ({
+            ...i,
+            id: sanitizeEntityId(i.id, "conway", idx),
+            code: typeof i.code === "string" ? i.code : String(i.code ?? ""),
+            ingredient:
+              typeof i.ingredient === "string"
+                ? i.ingredient
+                : String(i.ingredient ?? ""),
+            rawIngredient:
+              typeof i.rawIngredient === "string"
+                ? i.rawIngredient
+                : String(i.rawIngredient ?? ""),
+            cantidadTotal: toFiniteNumberOrFallback(i.cantidadTotal, 0),
+            coeficiente: toFiniteNumberOrFallback(i.coeficiente, 0),
+            stockAlmacen: toFiniteNonNegOrNull(i.stockAlmacen),
+          }))
+      : [];
+    state = {
+      ...base,
+      mode:
+        parsed.mode === "inventory" || parsed.mode === "conway"
+          ? parsed.mode
+          : null,
+      active: Boolean(parsed.active),
+      sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
+      fileName: typeof parsed.fileName === "string" ? parsed.fileName : "",
+      workbookBase64:
+        typeof parsed.workbookBase64 === "string" ? parsed.workbookBase64 : "",
+      sheetName:
+        typeof parsed.sheetName === "string" && parsed.sheetName
+          ? parsed.sheetName
+          : "Sheet1",
+      locationColIndex:
+        Number.isInteger(parsed.locationColIndex) &&
+        parsed.locationColIndex >= 0 &&
+        parsed.locationColIndex <= 10
+          ? parsed.locationColIndex
+          : 4,
+      products: safeProducts,
+      conwayItems: safeConway,
+      statusFilter:
+        parsed.statusFilter === "pending" || parsed.statusFilter === "done"
+          ? parsed.statusFilter
+          : "all",
+      openProductId:
+        typeof parsed.openProductId === "string"
+          ? sanitizeEntityId(parsed.openProductId, "prod", 0)
+          : null,
+      locationChanges: Array.isArray(parsed.locationChanges)
+        ? parsed.locationChanges.filter((c) => isPlainObject(c))
+        : [],
+    };
+    state.products.forEach((p) => normalizeProductLocationCounts(p));
   } catch (e) {
-    localStorage.removeItem(STORAGE_KEY);
+    safeStorageRemove(STORAGE_KEY);
     state = createEmptyState();
   }
   return state;
@@ -370,35 +538,45 @@ function loadFromStorage() {
  * @returns {Object|null} Estado migrado si existían datos válidos; null en caso contrario.
  */
 function migrateLegacyStorage() {
-  const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+  const legacyRaw = safeStorageGet(LEGACY_STORAGE_KEY);
   if (!legacyRaw) return null;
 
   try {
     const legacy = JSON.parse(legacyRaw);
-    if (legacy && Array.isArray(legacy.products) && legacy.products.length) {
+    if (isPlainObject(legacy) && Array.isArray(legacy.products) && legacy.products.length) {
       return {
         ...createEmptyState(),
         mode: "inventory",
-        fileName: legacy.fileName || "",
-        workbookBase64: legacy.workbookBase64 || "",
-        sheetName: legacy.sheetName || "Sheet1",
+        fileName: typeof legacy.fileName === "string" ? legacy.fileName : "",
+        workbookBase64:
+          typeof legacy.workbookBase64 === "string" ? legacy.workbookBase64 : "",
+        sheetName:
+          typeof legacy.sheetName === "string" && legacy.sheetName
+            ? legacy.sheetName
+            : "Sheet1",
         statusFilter: legacy.statusFilter || "all",
-        openProductId: legacy.openProductId || null,
-        products: legacy.products.map((p) => {
-          const defLoc = lookupDefaultLocation(p.code);
-          return {
-            ...p,
-            location: p.location || defLoc || "Sin asignar",
-            isNewLocation: !p.location && !defLoc,
-            locationModified: false,
-            isEdited: false,
-            isAdded: false,
-          };
-        }),
+        openProductId:
+          typeof legacy.openProductId === "string"
+            ? sanitizeEntityId(legacy.openProductId, "prod", 0)
+            : null,
+        products: legacy.products
+          .filter((p) => isPlainObject(p))
+          .map((p, idx) => {
+            const defLoc = lookupDefaultLocation(p.code);
+            return {
+              ...p,
+              id: sanitizeEntityId(p.id, "prod", idx),
+              location: p.location || defLoc || "Sin asignar",
+              isNewLocation: !p.location && !defLoc,
+              locationModified: false,
+              isEdited: false,
+              isAdded: false,
+            };
+          }),
       };
     }
   } catch (e) {
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    safeStorageRemove(LEGACY_STORAGE_KEY);
   }
   return null;
 }
@@ -411,7 +589,7 @@ function migrateLegacyStorage() {
 function clearStorageSession(options = {}) {
   const prevMode = state.mode;
   const shouldClearRemote = options.clearRemote !== false;
-  localStorage.removeItem(STORAGE_KEY);
+  safeStorageRemove(STORAGE_KEY);
   state = createEmptyState();
 
   if (prevMode === "inventory" || prevMode === "conway") {
@@ -437,7 +615,7 @@ function clearStorageSession(options = {}) {
  * @returns {"light"|"dark"|null} Tema guardado o null si sigue la preferencia del sistema.
  */
 function loadThemePreference() {
-  const saved = localStorage.getItem(THEME_KEY);
+  const saved = safeStorageGet(THEME_KEY);
   return saved === "light" || saved === "dark" ? saved : null;
 }
 
@@ -446,7 +624,7 @@ function loadThemePreference() {
  * @param {"light"|"dark"} theme Tema seleccionado por el usuario.
  */
 function saveThemePreference(theme) {
-  localStorage.setItem(THEME_KEY, theme);
+  safeStorageSet(THEME_KEY, theme);
 }
 
 // ==========================================
@@ -572,13 +750,24 @@ function recomputeMultiLocationTotals(product) {
     let hasAnyValue = false;
     let sum = 0;
     locs.forEach((loc) => {
-      const val = product.countsByLocation?.[loc]?.[idx];
-      if (val !== null && val !== undefined && !isNaN(val)) {
+      if (!isSafeObjectKey(loc)) return;
+      const locMap = product.countsByLocation;
+      const val =
+        isPlainObject(locMap) &&
+        Object.prototype.hasOwnProperty.call(locMap, loc) &&
+        Array.isArray(locMap[loc])
+          ? locMap[loc][idx]
+          : undefined;
+      const num = val !== null && val !== undefined && val !== "" ? Number(val) : NaN;
+      if (Number.isFinite(num)) {
         hasAnyValue = true;
-        sum += Number(val);
+        sum += num;
       }
     });
-    f.value = hasAnyValue ? roundCountValue(Math.max(0, sum)) : null;
+    f.value =
+      hasAnyValue && Number.isFinite(sum)
+        ? roundCountValue(Math.max(0, sum))
+        : null;
   });
 }
 
@@ -615,18 +804,20 @@ function normalizeProductLocationCounts(product, migrateSingleCount = false) {
 
   const nextMap = {};
   locs.forEach((loc, locIdx) => {
-    const existingArr = prevMap && Array.isArray(prevMap[loc]) ? prevMap[loc] : null;
+    if (!isSafeObjectKey(loc)) return;
+    const existingArr =
+      prevMap &&
+      Object.prototype.hasOwnProperty.call(prevMap, loc) &&
+      Array.isArray(prevMap[loc])
+        ? prevMap[loc]
+        : null;
     nextMap[loc] = product.formats.map((f, fIdx) => {
       if (existingArr) {
         const raw = existingArr[fIdx];
-        if (raw === null || raw === undefined || raw === "") return null;
-        const num = Number(raw);
-        return isNaN(num) ? null : Math.max(0, num);
+        return toFiniteNonNegOrNull(raw);
       }
       if (!prevMap && migrateSingleCount && locIdx === 0) {
-        return f.value !== null && f.value !== undefined && !isNaN(f.value)
-          ? Math.max(0, Number(f.value))
-          : null;
+        return toFiniteNonNegOrNull(f.value);
       }
       return null;
     });
@@ -662,12 +853,17 @@ function createEmptyDailyCustomizations() {
  */
 function loadDailyCounts() {
   try {
-    const raw = localStorage.getItem(DAILY_COUNTS_KEY);
+    const raw = safeStorageGet(DAILY_COUNTS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed
-      : {};
+    if (!isPlainObject(parsed)) return {};
+    const clean = {};
+    Object.keys(parsed).forEach((k) => {
+      if (isSafeObjectKey(k) && isPlainObject(parsed[k])) {
+        clean[k] = parsed[k];
+      }
+    });
+    return clean;
   } catch (err) {
     console.warn("Error leyendo conteos diarios de localStorage:", err);
     return {};
@@ -681,11 +877,7 @@ function loadDailyCounts() {
  */
 function saveDailyCounts(counts, syncOptions = {}) {
   const safeCounts = counts || {};
-  try {
-    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(safeCounts));
-  } catch (err) {
-    console.warn("Error guardando conteos diarios en localStorage:", err);
-  }
+  safeStorageSet(DAILY_COUNTS_KEY, JSON.stringify(safeCounts));
 
   const isRemote =
     typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
@@ -703,10 +895,11 @@ function saveDailyCounts(counts, syncOptions = {}) {
   } else if (syncOptions.changedCode) {
     markPendingLocalSync("daily", {
       changedCode: syncOptions.changedCode,
-      countEntry: safeCounts[syncOptions.changedCode] || {
-        cajas: null,
-        unidades: null,
-      },
+      countEntry:
+        isSafeObjectKey(syncOptions.changedCode) &&
+        Object.prototype.hasOwnProperty.call(safeCounts, syncOptions.changedCode)
+          ? safeCounts[syncOptions.changedCode]
+          : { cajas: null, unidades: null },
     });
   } else {
     markPendingLocalSync("daily", { countsPatch: safeCounts });
@@ -724,7 +917,7 @@ function normalizeDailyStoredCount(val) {
     return null;
   }
   const num = parseInt(String(val).trim().replace(",", "."), 10);
-  if (isNaN(num)) return null;
+  if (!Number.isFinite(num)) return null;
   return Math.max(0, num);
 }
 
@@ -738,6 +931,7 @@ function normalizeDailyStoredCount(val) {
  */
 function setDailyItemCount(code, cajas, unidades) {
   const counts = loadDailyCounts();
+  if (!isSafeObjectKey(code)) return counts;
   counts[code] = {
     cajas: normalizeDailyStoredCount(cajas),
     unidades: normalizeDailyStoredCount(unidades),
@@ -751,6 +945,7 @@ function setDailyItemCount(code, cajas, unidades) {
  * @param {string} code Código del artículo a eliminar.
  */
 function deleteDailyItemCount(code) {
+  if (!isSafeObjectKey(code)) return;
   const counts = loadDailyCounts();
   if (Object.prototype.hasOwnProperty.call(counts, code)) {
     delete counts[code];
@@ -769,7 +964,9 @@ function resetAllDailyCounts(codes = []) {
   const existing = loadDailyCounts();
   const allCodes = new Set([...Object.keys(existing), ...codes]);
   allCodes.forEach((code) => {
-    nextCounts[code] = { cajas: null, unidades: null };
+    if (isSafeObjectKey(code)) {
+      nextCounts[code] = { cajas: null, unidades: null };
+    }
   });
   saveDailyCounts(nextCounts, { fullOverwrite: true });
   return nextCounts;
@@ -783,25 +980,44 @@ function resetAllDailyCounts(codes = []) {
 function loadDailyCustomizations() {
   const fallback = createEmptyDailyCustomizations();
   try {
-    const raw = localStorage.getItem(DAILY_CUSTOM_KEY);
+    const raw = safeStorageGet(DAILY_CUSTOM_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!isPlainObject(parsed)) {
       return fallback;
     }
-    return {
-      flags:
-        parsed.flags && typeof parsed.flags === "object" && !Array.isArray(parsed.flags)
-          ? parsed.flags
-          : {},
-      overrides:
-        parsed.overrides &&
-        typeof parsed.overrides === "object" &&
-        !Array.isArray(parsed.overrides)
-          ? parsed.overrides
-          : {},
-      customItems: Array.isArray(parsed.customItems) ? parsed.customItems : [],
-    };
+    const flags = {};
+    if (isPlainObject(parsed.flags)) {
+      Object.keys(parsed.flags).forEach((k) => {
+        if (isSafeObjectKey(k) && typeof parsed.flags[k] === "boolean") {
+          flags[k] = parsed.flags[k];
+        }
+      });
+    }
+    const overrides = {};
+    if (isPlainObject(parsed.overrides)) {
+      Object.keys(parsed.overrides).forEach((k) => {
+        if (isSafeObjectKey(k) && isPlainObject(parsed.overrides[k])) {
+          overrides[k] = {
+            nombre:
+              typeof parsed.overrides[k].nombre === "string"
+                ? parsed.overrides[k].nombre
+                : "",
+          };
+        }
+      });
+    }
+    const customItems = Array.isArray(parsed.customItems)
+      ? parsed.customItems
+          .filter((entry) => isPlainObject(entry) && typeof entry.code === "string" && isSafeObjectKey(entry.code))
+          .map((entry) => ({
+            code: entry.code,
+            nombre: typeof entry.nombre === "string" ? entry.nombre : String(entry.nombre ?? ""),
+            ubicacion: typeof entry.ubicacion === "string" ? entry.ubicacion : "",
+            isCustom: true,
+          }))
+      : [];
+    return { flags, overrides, customItems };
   } catch (err) {
     console.warn("Error leyendo personalizaciones diarias de localStorage:", err);
     return fallback;
@@ -817,11 +1033,7 @@ function saveDailyCustomizations(customizations) {
     ...createEmptyDailyCustomizations(),
     ...(customizations || {}),
   };
-  try {
-    localStorage.setItem(DAILY_CUSTOM_KEY, JSON.stringify(payload));
-  } catch (err) {
-    console.warn("Error guardando personalizaciones diarias en localStorage:", err);
-  }
+  safeStorageSet(DAILY_CUSTOM_KEY, JSON.stringify(payload));
 
   const isRemote =
     typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote();
@@ -882,13 +1094,49 @@ function applyRemoteInventoryData(remote, options = {}) {
     typeof findDuplicateProductCodes === "function"
       ? findDuplicateProductCodes(remote.products)
       : new Set();
-  const remoteCounts = remote.counts || {};
+  const remoteCounts = isPlainObject(remote.counts) ? remote.counts : {};
+  const remoteProducts = Array.isArray(remote.products)
+    ? remote.products.filter((m) => isPlainObject(m))
+    : [];
 
-  const reconstructed = remote.products.map((meta) => {
+  const reconstructed = remoteProducts.map((meta, mIdx) => {
     const prod = {
-      ...meta,
+      id: sanitizeEntityId(meta.id, "prod", mIdx),
+      rowIndex:
+        Number.isInteger(meta.rowIndex) && meta.rowIndex >= 0
+          ? meta.rowIndex
+          : null,
+      code: typeof meta.code === "string" ? meta.code : String(meta.code ?? ""),
+      name: typeof meta.name === "string" ? meta.name : String(meta.name ?? ""),
+      family:
+        typeof meta.family === "string" && meta.family.trim()
+          ? meta.family
+          : "Sin familia",
+      subFamily:
+        typeof meta.subFamily === "string"
+          ? meta.subFamily
+          : String(meta.subFamily ?? ""),
+      location:
+        typeof meta.location === "string" && meta.location.trim()
+          ? meta.location
+          : "Sin asignar",
+      isNewLocation: Boolean(meta.isNewLocation),
+      locationModified: Boolean(meta.locationModified),
+      isEdited: Boolean(meta.isEdited),
+      isAdded: Boolean(meta.isAdded),
+      maxOriginalFormatCol:
+        Number.isInteger(meta.maxOriginalFormatCol) && meta.maxOriginalFormatCol >= 6
+          ? meta.maxOriginalFormatCol
+          : 6,
       formats: Array.isArray(meta.formats)
-        ? meta.formats.map((f) => ({ colIndex: f.colIndex, unit: f.unit, value: null }))
+        ? meta.formats
+            .filter((f) => isPlainObject(f))
+            .map((f) => ({
+              colIndex:
+                Number.isInteger(f.colIndex) && f.colIndex >= 6 ? f.colIndex : 6,
+              unit: typeof f.unit === "string" ? f.unit : String(f.unit ?? ""),
+              value: null,
+            }))
         : [],
     };
     const locs = getProductLocations(prod);
@@ -897,17 +1145,18 @@ function applyRemoteInventoryData(remote, options = {}) {
     if (locs.length >= 2) {
       prod.countsByLocation = {};
       locs.forEach((loc) => {
+        if (!isSafeObjectKey(loc)) return;
         prod.countsByLocation[loc] = prod.formats.map((_, fIdx) => {
           const key =
             typeof buildInventoryCountKey === "function"
               ? buildInventoryCountKey(prod, fIdx, loc, hasDup)
               : `${prod.code || prod.id}|${loc}|f${fIdx}`;
-          const raw = Object.prototype.hasOwnProperty.call(remoteCounts, key)
-            ? remoteCounts[key]
-            : null;
-          return raw !== null && raw !== undefined && !isNaN(raw)
-            ? Math.max(0, Number(raw))
-            : null;
+          const raw =
+            isSafeObjectKey(key) &&
+            Object.prototype.hasOwnProperty.call(remoteCounts, key)
+              ? remoteCounts[key]
+              : null;
+          return toFiniteNonNegOrNull(raw);
         });
       });
       if (
@@ -925,13 +1174,12 @@ function applyRemoteInventoryData(remote, options = {}) {
           typeof buildInventoryCountKey === "function"
             ? buildInventoryCountKey(prod, fIdx, null, hasDup)
             : `${prod.code || prod.id}|f${fIdx}`;
-        const raw = Object.prototype.hasOwnProperty.call(remoteCounts, key)
-          ? remoteCounts[key]
-          : null;
-        f.value =
-          raw !== null && raw !== undefined && !isNaN(raw)
-            ? Math.max(0, Number(raw))
+        const raw =
+          isSafeObjectKey(key) &&
+          Object.prototype.hasOwnProperty.call(remoteCounts, key)
+            ? remoteCounts[key]
             : null;
+        f.value = toFiniteNonNegOrNull(raw);
       });
     }
 
@@ -965,6 +1213,14 @@ function applyRemoteInventoryData(remote, options = {}) {
           : null,
     locationChanges: Array.isArray(remote.locationChanges)
       ? remote.locationChanges
+          .filter((c) => isPlainObject(c))
+          .map((c) => ({
+            code: typeof c.code === "string" ? c.code : String(c.code ?? ""),
+            name: typeof c.name === "string" ? c.name : String(c.name ?? ""),
+            oldLoc: typeof c.oldLoc === "string" ? c.oldLoc : String(c.oldLoc ?? ""),
+            newLoc: typeof c.newLoc === "string" ? c.newLoc : String(c.newLoc ?? ""),
+            isAdded: Boolean(c.isAdded),
+          }))
       : [],
   };
 
@@ -996,17 +1252,40 @@ function applyRemoteConwayData(remote, options = {}) {
   }
 
   const prevUiFilter = state.mode === "conway" ? state.statusFilter : "all";
-  const remoteStocks = remote.stocks || {};
-  const items = remote.items.map((item) => {
-    const raw = Object.prototype.hasOwnProperty.call(remoteStocks, item.id)
-      ? remoteStocks[item.id]
-      : null;
+  const remoteStocks = isPlainObject(remote.stocks) ? remote.stocks : {};
+  const remoteItems = Array.isArray(remote.items)
+    ? remote.items.filter((i) => isPlainObject(i))
+    : [];
+  const items = remoteItems.map((item, idx) => {
+    const rawId = typeof item.id === "string" ? item.id : "";
+    const safeId = sanitizeEntityId(rawId, "conway", idx);
+    const lookupKey =
+      rawId && isSafeObjectKey(rawId) && Object.prototype.hasOwnProperty.call(remoteStocks, rawId)
+        ? rawId
+        : isSafeObjectKey(safeId) && Object.prototype.hasOwnProperty.call(remoteStocks, safeId)
+          ? safeId
+          : null;
+    const raw = lookupKey ? remoteStocks[lookupKey] : null;
     return {
-      ...item,
-      stockAlmacen:
-        raw !== null && raw !== undefined && !isNaN(raw)
-          ? Math.max(0, Number(raw))
-          : null,
+      id: safeId,
+      rowIndex:
+        Number.isInteger(item.rowIndex) && item.rowIndex >= 0
+          ? item.rowIndex
+          : idx,
+      code: typeof item.code === "string" ? item.code : String(item.code ?? ""),
+      ingredient:
+        typeof item.ingredient === "string"
+          ? item.ingredient
+          : String(item.ingredient ?? ""),
+      rawIngredient:
+        typeof item.rawIngredient === "string"
+          ? item.rawIngredient
+          : String(item.rawIngredient ?? ""),
+      cantidadTotal: toFiniteNumberOrFallback(item.cantidadTotal, 0),
+      coeficiente: toFiniteNumberOrFallback(item.coeficiente, 0),
+      missingCoefficient: Boolean(item.missingCoefficient),
+      isEdited: Boolean(item.isEdited),
+      stockAlmacen: toFiniteNonNegOrNull(raw),
     };
   });
 
@@ -1034,11 +1313,7 @@ function applyRemoteConwayData(remote, options = {}) {
  * @param {Object} counts Mapa remoto de conteos diarios.
  */
 function applyRemoteDailyCountsData(counts) {
-  try {
-    localStorage.setItem(DAILY_COUNTS_KEY, JSON.stringify(counts || {}));
-  } catch (err) {
-    console.warn("Error guardando conteos diarios remotos:", err);
-  }
+  safeStorageSet(DAILY_COUNTS_KEY, JSON.stringify(counts || {}));
 }
 
 /**
@@ -1050,11 +1325,7 @@ function applyRemoteDailyCustomData(customizations) {
     ...createEmptyDailyCustomizations(),
     ...(customizations || {}),
   };
-  try {
-    localStorage.setItem(DAILY_CUSTOM_KEY, JSON.stringify(payload));
-  } catch (err) {
-    console.warn("Error guardando personalizaciones diarias remotas:", err);
-  }
+  safeStorageSet(DAILY_CUSTOM_KEY, JSON.stringify(payload));
 }
 
 // ==========================================

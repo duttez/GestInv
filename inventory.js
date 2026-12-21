@@ -96,10 +96,25 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
     return false;
   }
 
+  let workbook;
+  try {
+    workbook = XLSX.read(arrayBuffer, { type: "array", sheetRows: 5001 });
+  } catch (err) {
+    console.warn("Error leyendo Excel de inventario:", err);
+    alert(
+      "No se pudo leer el archivo Excel. Comprueba que no esté corrupto o protegido con contraseña y que sea un .xlsx o .xls válido.",
+    );
+    return false;
+  }
+
+  const firstSheetName = workbook.SheetNames && workbook.SheetNames[0];
+  const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : null;
+  if (!worksheet) {
+    alert("El archivo Excel no contiene ninguna hoja válida.");
+    return false;
+  }
+
   const base64 = arrayBufferToBase64(arrayBuffer);
-  const workbook = XLSX.read(arrayBuffer, { type: "array" });
-  const firstSheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
 
   const rows = XLSX.utils.sheet_to_json(worksheet, {
     header: 1,
@@ -169,14 +184,23 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
         formats.push({
           colIndex: c,
           unit: String(unitLabel).trim(),
-          value: parsedQty !== null && !isNaN(parsedQty) ? parsedQty : null,
+          value: parsedQty !== null && Number.isFinite(parsedQty) ? parsedQty : null,
         });
         maxOriginalFormatCol = Math.max(maxOriginalFormatCol, c + 1);
       }
     }
 
+    const idSuffix = `_${r}`;
+    const safeCodePart = (code || "row")
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .slice(0, Math.max(1, 64 - idSuffix.length));
+    const safeId =
+      typeof sanitizeEntityId === "function"
+        ? sanitizeEntityId(`${safeCodePart}${idSuffix}`, "prod", r)
+        : `${safeCodePart || "row"}${idSuffix}`;
+
     parsedProducts.push({
-      id: `${code || "row"}_${r}`,
+      id: safeId,
       rowIndex: r,
       code,
       name,
@@ -369,6 +393,11 @@ function buildMultiLocationBreakdownHtml(product) {
   const locs = getProductLocations(product);
   const formats = Array.isArray(product.formats) ? product.formats : [];
   if (locs.length < 2 || !formats.length) return "";
+  const safeId = escapeHtml(
+    typeof sanitizeEntityId === "function"
+      ? sanitizeEntityId(product.id, "prod", 0)
+      : product.id,
+  );
 
   if (formats.length === 1) {
     const totalVal = formats[0].value;
@@ -385,7 +414,7 @@ function buildMultiLocationBreakdownHtml(product) {
         ? formatSpanishDecimal(totalVal)
         : "—";
     return `
-      <div class="multi-loc-breakdown" id="breakdown_${product.id}">
+      <div class="multi-loc-breakdown" id="breakdown_${safeId}">
         <div class="breakdown-row">
           ${parts.join('<span class="breakdown-sep">|</span>')}
           <span class="breakdown-total">→ Total: <strong>${escapeHtml(String(totalDisplay))}</strong></span>
@@ -417,7 +446,7 @@ function buildMultiLocationBreakdownHtml(product) {
     `;
   });
 
-  return `<div class="multi-loc-breakdown" id="breakdown_${product.id}">${rows.join("")}</div>`;
+  return `<div class="multi-loc-breakdown" id="breakdown_${safeId}">${rows.join("")}</div>`;
 }
 
 /**
@@ -522,6 +551,11 @@ function renderProducts() {
       const locs = isMultiLoc ? getProductLocations(p) : [];
       const activeLoc = isMultiLoc ? getActiveProductLocation(p, locs) : null;
 
+      const safeProdId = escapeHtml(
+        typeof sanitizeEntityId === "function"
+          ? sanitizeEntityId(p.id, "prod", 0)
+          : p.id,
+      );
       const locPillHtml = `<span class="loc-pill ${isUnassigned ? "unassigned" : ""}">📍 ${escapeHtml(locLabel)}${locLabel.toLowerCase() === "sin asignar" ? " · Nuevo" : ""}</span>`;
 
       const locSelectorHtml = isMultiLoc
@@ -542,7 +576,9 @@ function renderProducts() {
                   role="tab"
                   aria-selected="${isActive ? "true" : "false"}"
                   class="multi-loc-chip status-${slotStatus} ${isActive ? "active" : ""}"
-                  onclick="selectProductLocation('${p.id}', ${locIdx})"
+                  data-inv-action="select-loc"
+                  data-prod-id="${safeProdId}"
+                  data-loc-idx="${locIdx}"
                 >${escapeHtml(loc)}${dot ? ` <span class="chip-mark">${dot}</span>` : ""}</button>`;
               })
               .join("")}
@@ -566,8 +602,9 @@ function renderProducts() {
           inputmode="decimal"
           placeholder="—"
           value="${inputVal !== null && inputVal !== undefined ? formatSpanishDecimal(inputVal) : ""}"
-          onchange="updateValue('${p.id}', ${idx}, this.value)"
-          oninput="updateValue('${p.id}', ${idx}, this.value, true)"
+          data-inv-field="qty"
+          data-prod-id="${safeProdId}"
+          data-format-idx="${idx}"
         />
       </div>
     `;
@@ -584,8 +621,8 @@ function renderProducts() {
         : "0️⃣ Marcar todo a 0";
 
       return `
-      <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${p.id}">
-        <div class="card-header" onclick="toggleCard('${p.id}')">
+      <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${safeProdId}">
+        <div class="card-header" data-inv-action="toggle" data-prod-id="${safeProdId}">
           <div class="prod-title-block">
             <div class="prod-name">${escapeHtml(p.name)}</div>
             <div class="prod-meta">
@@ -600,9 +637,9 @@ function renderProducts() {
           <div class="unit-grid">${inputsHtml}</div>
           ${breakdownHtml}
           <div class="card-actions">
-            <button class="btn btn-outline btn-sm" onclick="openEditProductModal('${p.id}')">✏️ Editar</button>
-            <button class="btn btn-outline btn-sm" onclick="clearProduct('${p.id}')">${clearBtnLabel}</button>
-            <button class="btn btn-primary btn-sm" onclick="setAllZero('${p.id}')">${zeroBtnLabel}</button>
+            <button class="btn btn-outline btn-sm" data-inv-action="edit" data-prod-id="${safeProdId}">✏️ Editar</button>
+            <button class="btn btn-outline btn-sm" data-inv-action="clear" data-prod-id="${safeProdId}">${clearBtnLabel}</button>
+            <button class="btn btn-primary btn-sm" data-inv-action="zero" data-prod-id="${safeProdId}">${zeroBtnLabel}</button>
           </div>
         </div>
       </div>

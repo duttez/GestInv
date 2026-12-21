@@ -5,7 +5,7 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v24";
+const CACHE_NAME = "gestinv-cache-v26";
 
 // Recursos esenciales del shell de la app y librerías (SheetJS, jsPDF, Firebase compat) necesarios para trabajar offline.
 const ASSETS = [
@@ -57,7 +57,8 @@ self.addEventListener("activate", (e) => {
 });
 
 // Interceptación de peticiones (Cache-First con respaldo en red y fallback offline):
-// 0. Excluye peticiones no GET y tráfico de API de Firebase Auth/Firestore para que su
+// 0. Excluye peticiones no GET, version.json (siempre directo a red para el control de
+//    versión obligatoria) y tráfico de API de Firebase Auth/Firestore para que su
 //    propia persistencia offline gestione la sincronización sin recibir index.html.
 // 1. Busca primero en caché ignorando parámetros query (ignoreSearch) para garantizar acierto local.
 // 2. Si no está en caché, intenta descargarlo de la red.
@@ -66,6 +67,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   try {
     const url = new URL(e.request.url);
+    if (/(?:^|\/)version\.json$/i.test(url.pathname)) {
+      return;
+    }
     if (
       url.hostname.endsWith("googleapis.com") ||
       url.hostname.endsWith("firebaseio.com") ||
@@ -74,7 +78,8 @@ self.addEventListener("fetch", (e) => {
       return;
     }
   } catch (err) {
-    // Si la URL no es parseable, continúa con el flujo normal.
+    // Si la URL no es parseable, excluye igualmente version.json y continúa el flujo normal.
+    if (String(e.request.url || "").includes("version.json")) return;
   }
 
   e.respondWith(

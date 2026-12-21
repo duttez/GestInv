@@ -24,6 +24,21 @@ let pendingDailyExportFormat = "excel";
  * - Artículos añadidos manualmente.
  * @returns {Array<{code: string, nombre: string, originalName: string, ubicacion: string, isCustom: boolean, isEdited: boolean, inCatalog: boolean, cajas: number, unidades: number}>}
  */
+function getOwnDictValue(obj, key) {
+  if (
+    !obj ||
+    typeof obj !== "object" ||
+    typeof key !== "string" ||
+    !key ||
+    key === "__proto__" ||
+    key === "constructor" ||
+    key === "prototype"
+  ) {
+    return undefined;
+  }
+  return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+}
+
 function getDailyItems() {
   const catalog = typeof getCatalog === "function" ? getCatalog() : {};
   const baseDaily =
@@ -37,9 +52,9 @@ function getDailyItems() {
 
   // 1) Base desde catalog.json (inventarioDiario === true), respetando desactivaciones locales.
   baseDaily.forEach((entry) => {
-    if (custom.flags[entry.code] === false) return;
+    if (getOwnDictValue(custom.flags, entry.code) === false) return;
     const baseName = (entry.nombre || "").trim();
-    const overrideName = custom.overrides[entry.code]?.nombre;
+    const overrideName = getOwnDictValue(custom.overrides, entry.code)?.nombre;
     const hasOverride =
       typeof overrideName === "string" &&
       overrideName.trim() !== "" &&
@@ -47,7 +62,7 @@ function getDailyItems() {
     const displayName = hasOverride
       ? overrideName.trim()
       : baseName || `Artículo ${entry.code}`;
-    const c = counts[entry.code] || {};
+    const c = getOwnDictValue(counts, entry.code) || {};
 
     itemsMap.set(entry.code, {
       code: entry.code,
@@ -65,11 +80,10 @@ function getDailyItems() {
   // 2) Artículos del catálogo activados manualmente por el usuario (flag === true).
   Object.entries(custom.flags).forEach(([code, enabled]) => {
     if (enabled !== true || itemsMap.has(code)) return;
-    if (!Object.prototype.hasOwnProperty.call(catalog, code)) return;
-
-    const entry = catalog[code] || {};
+    const entry = getOwnDictValue(catalog, code);
+    if (!entry) return;
     const baseName = (entry.nombre || "").trim();
-    const overrideName = custom.overrides[code]?.nombre;
+    const overrideName = getOwnDictValue(custom.overrides, code)?.nombre;
     const hasOverride =
       typeof overrideName === "string" &&
       overrideName.trim() !== "" &&
@@ -77,7 +91,7 @@ function getDailyItems() {
     const displayName = hasOverride
       ? overrideName.trim()
       : baseName || `Artículo ${code}`;
-    const c = counts[code] || {};
+    const c = getOwnDictValue(counts, code) || {};
 
     itemsMap.set(code, {
       code,
@@ -95,8 +109,8 @@ function getDailyItems() {
   // 3) Altas manuales creadas desde Pedido Diario (no existentes en catalog.json).
   custom.customItems.forEach((entry) => {
     if (!entry || !entry.code || itemsMap.has(entry.code)) return;
-    if (custom.flags[entry.code] === false) return;
-    const c = counts[entry.code] || {};
+    if (getOwnDictValue(custom.flags, entry.code) === false) return;
+    const c = getOwnDictValue(counts, entry.code) || {};
 
     itemsMap.set(entry.code, {
       code: entry.code,
@@ -386,7 +400,7 @@ function renderDailyProducts() {
  */
 function stepDailyCount(code, field, delta) {
   const counts = loadDailyCounts();
-  const current = counts[code] || { cajas: null, unidades: null };
+  const current = getOwnDictValue(counts, code) || { cajas: null, unidades: null };
   const parsedCurrent = parseDailyNumber(current[field]);
   const baseVal = parsedCurrent !== null ? parsedCurrent : 0;
   const nextVal = Math.max(0, baseVal + delta);
@@ -409,7 +423,7 @@ function stepDailyCount(code, field, delta) {
  */
 function updateDailyCount(code, field, rawVal, silent = false) {
   const counts = loadDailyCounts();
-  const current = counts[code] || { cajas: null, unidades: null };
+  const current = getOwnDictValue(counts, code) || { cajas: null, unidades: null };
   const parsed = parseDailyNumber(rawVal);
 
   const nextCajas = field === "cajas" ? parsed : parseDailyNumber(current.cajas);
@@ -598,12 +612,14 @@ function renderDailyCatalogPicker() {
  */
 function activateCatalogItemInDaily(code) {
   const catalog = typeof getCatalog === "function" ? getCatalog() : {};
-  const entry = catalog[code];
+  const entry = getOwnDictValue(catalog, code);
   if (!entry) return;
 
   const custom = loadDailyCustomizations();
   if (entry.inventarioDiario === true) {
-    delete custom.flags[code];
+    if (Object.prototype.hasOwnProperty.call(custom.flags, code)) {
+      delete custom.flags[code];
+    }
   } else {
     custom.flags[code] = true;
   }
@@ -633,8 +649,8 @@ function saveDailyNewItem(e) {
   }
 
   const catalog = typeof getCatalog === "function" ? getCatalog() : {};
-  if (codeRaw && Object.prototype.hasOwnProperty.call(catalog, codeRaw)) {
-    const existingName = (catalog[codeRaw]?.nombre || codeRaw).trim();
+  if (codeRaw && getOwnDictValue(catalog, codeRaw)) {
+    const existingName = (getOwnDictValue(catalog, codeRaw)?.nombre || codeRaw).trim();
     if (
       confirm(
         `El código "${codeRaw}" ya existe en el catálogo (${existingName}). ¿Quieres añadir ese artículo existente al Conteo Diario?`,
@@ -647,6 +663,14 @@ function saveDailyNewItem(e) {
   }
 
   const finalCode = codeRaw || `MAN_${Date.now()}`;
+  if (
+    finalCode === "__proto__" ||
+    finalCode === "constructor" ||
+    finalCode === "prototype"
+  ) {
+    alert("Ese código está reservado y no se puede utilizar.");
+    return;
+  }
   const custom = loadDailyCustomizations();
 
   if (findDailyItem(finalCode)) {
@@ -727,6 +751,14 @@ function saveDailyEdit(e) {
     if (idx === -1) return;
 
     const finalCode = newCode || originalCode;
+    if (
+      finalCode === "__proto__" ||
+      finalCode === "constructor" ||
+      finalCode === "prototype"
+    ) {
+      alert("Ese código está reservado y no se puede utilizar.");
+      return;
+    }
     if (finalCode !== originalCode) {
       const catalog = typeof getCatalog === "function" ? getCatalog() : {};
       if (
@@ -751,7 +783,7 @@ function saveDailyEdit(e) {
     };
   } else {
     const catalog = typeof getCatalog === "function" ? getCatalog() : {};
-    const baseName = (catalog[originalCode]?.nombre || "").trim();
+    const baseName = (getOwnDictValue(catalog, originalCode)?.nombre || "").trim();
     if (newName === baseName) {
       delete custom.overrides[originalCode];
     } else {
@@ -791,7 +823,7 @@ function removeDailyItem(code) {
     deleteDailyItemCount(code);
   } else {
     const catalog = typeof getCatalog === "function" ? getCatalog() : {};
-    const baseIsDaily = catalog[code]?.inventarioDiario === true;
+    const baseIsDaily = getOwnDictValue(catalog, code)?.inventarioDiario === true;
     if (baseIsDaily) {
       custom.flags[code] = false;
     } else {
@@ -928,7 +960,7 @@ function buildDailyNovedadesSummary() {
 
   const manualItems = Array.isArray(custom.customItems)
     ? custom.customItems.filter(
-        (entry) => entry && entry.code && custom.flags[entry.code] !== false,
+        (entry) => entry && entry.code && getOwnDictValue(custom.flags, entry.code) !== false,
       )
     : [];
   if (manualItems.length) {
@@ -948,7 +980,7 @@ function buildDailyNovedadesSummary() {
     if (lines.length) lines.push("");
     lines.push("Nombres editados en Conteo Diario:");
     editedEntries.forEach(([code, ov]) => {
-      const baseName = String(catalog?.[code]?.nombre || "").trim();
+      const baseName = String(getOwnDictValue(catalog, code)?.nombre || "").trim();
       const newName = ov.nombre.trim();
       const beforeText = baseName ? `Antes: ${baseName}` : "Antes: sin nombre";
       lines.push(`- ${code} | ${newName} (${beforeText})`);
@@ -956,7 +988,7 @@ function buildDailyNovedadesSummary() {
   }
 
   const activatedCodes = Object.entries(custom.flags || {})
-    .filter(([code, enabled]) => enabled === true && catalog?.[code])
+    .filter(([code, enabled]) => enabled === true && getOwnDictValue(catalog, code))
     .map(([code]) => code);
   if (activatedCodes.length) {
     if (lines.length) lines.push("");
@@ -964,7 +996,9 @@ function buildDailyNovedadesSummary() {
     activatedCodes.forEach((code) => {
       const name =
         String(
-          custom.overrides?.[code]?.nombre || catalog?.[code]?.nombre || "",
+          getOwnDictValue(custom.overrides, code)?.nombre ||
+            getOwnDictValue(catalog, code)?.nombre ||
+            "",
         ).trim() || "Sin nombre";
       lines.push(`- ${code} | ${name} (inventarioDiario: true)`);
     });
@@ -979,7 +1013,9 @@ function buildDailyNovedadesSummary() {
     removedCodes.forEach((code) => {
       const name =
         String(
-          custom.overrides?.[code]?.nombre || catalog?.[code]?.nombre || "",
+          getOwnDictValue(custom.overrides, code)?.nombre ||
+            getOwnDictValue(catalog, code)?.nombre ||
+            "",
         ).trim() || "Sin nombre";
       lines.push(`- ${code} | ${name} (inventarioDiario: false)`);
     });

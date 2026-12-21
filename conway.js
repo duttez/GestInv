@@ -58,9 +58,23 @@ function formatConwayNumber(num) {
  * @returns {boolean} true si se cargaron artículos válidos; false en caso contrario.
  */
 function parseConwayWorkbook(arrayBuffer, fileName) {
-  const workbook = XLSX.read(arrayBuffer, { type: "array" });
-  const firstSheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
+  let workbook;
+  try {
+    workbook = XLSX.read(arrayBuffer, { type: "array", sheetRows: 5001 });
+  } catch (err) {
+    console.warn("Error leyendo Excel de Conway:", err);
+    alert(
+      "No se pudo leer el archivo Excel de Pedido Conway. Comprueba que no esté corrupto o protegido con contraseña y que sea un .xlsx o .xls válido.",
+    );
+    return false;
+  }
+
+  const firstSheetName = workbook.SheetNames && workbook.SheetNames[0];
+  const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : null;
+  if (!worksheet) {
+    alert("El archivo Excel de Pedido Conway no contiene ninguna hoja válida.");
+    return false;
+  }
 
   const rows = XLSX.utils.sheet_to_json(worksheet, {
     header: 1,
@@ -98,7 +112,7 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
     let coeficiente = 0;
     if (code && typeof getDefaultCoefficient === "function") {
       const dictVal = getDefaultCoefficient(code);
-      if (dictVal !== null && !isNaN(dictVal) && dictVal !== 0) {
+      if (dictVal !== null && Number.isFinite(dictVal) && dictVal !== 0) {
         coeficiente = dictVal;
       }
     }
@@ -481,8 +495,14 @@ function renderConwayProducts() {
           </div>`
         : "";
 
+      const safeConwayId = escapeHtml(
+        typeof sanitizeEntityId === "function"
+          ? sanitizeEntityId(item.id, "conway", 0)
+          : item.id,
+      );
+
       return `
-      <div class="product-card conway-card ${calc.statusClass}${missingClass}" id="conway_card_${item.id}">
+      <div class="product-card conway-card ${calc.statusClass}${missingClass}" id="conway_card_${safeConwayId}">
         <div class="conway-header">
           <div class="conway-title-wrap">
             <div class="prod-name">${escapeHtml(item.ingredient)}</div>
@@ -495,8 +515,9 @@ function renderConwayProducts() {
           <button
             type="button"
             class="${badgeInfo.cls}"
-            id="conway_badge_${item.id}"
-            onclick="handleConwayStatusClick('${item.id}')"
+            id="conway_badge_${safeConwayId}"
+            data-conway-action="status"
+            data-conway-id="${safeConwayId}"
           >${badgeInfo.text}</button>
         </div>
 
@@ -504,30 +525,29 @@ function renderConwayProducts() {
           ${missingHelpHtml}
           <div class="conway-input-row">
             <div class="unit-field">
-              <label for="conway_input_${item.id}">Stock en almacén</label>
+              <label for="conway_input_${safeConwayId}">Stock en almacén</label>
               <input
-                id="conway_input_${item.id}"
+                id="conway_input_${safeConwayId}"
                 type="text"
                 inputmode="decimal"
                 placeholder="—"
                 value="${stockVal}"
-                data-conway-id="${item.id}"
-                onchange="updateConwayStock('${item.id}', this.value)"
-                oninput="updateConwayStock('${item.id}', this.value, true)"
+                data-conway-field="stock"
+                data-conway-id="${safeConwayId}"
               />
             </div>
 
             <div class="unit-field conway-result-field">
               <span class="conway-result-label">Resultado total</span>
-              <div class="conway-result-box" id="conway_res_${item.id}" role="status" aria-live="polite">
+              <div class="conway-result-box" id="conway_res_${safeConwayId}" role="status" aria-live="polite">
                 ${calc.resultadoTotal !== null ? formatConwayNumber(calc.resultadoTotal) : "—"}
               </div>
             </div>
           </div>
 
           <div class="card-actions">
-            <button class="btn btn-outline btn-sm" onclick="clearConwayStock('${item.id}')">🧹 Limpiar</button>
-            <button class="btn btn-outline btn-sm" onclick="openConwayEditModal('${item.id}')">✏️ Editar</button>
+            <button class="btn btn-outline btn-sm" data-conway-action="clear" data-conway-id="${safeConwayId}">🧹 Limpiar</button>
+            <button class="btn btn-outline btn-sm" data-conway-action="edit" data-conway-id="${safeConwayId}">✏️ Editar</button>
           </div>
         </div>
       </div>

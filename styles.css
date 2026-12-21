@@ -1544,3 +1544,53 @@ footer .btn {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Overlay bloqueante de actualización obligatoria */
+.version-block-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(6px);
+}
+
+.version-block-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  color: var(--text);
+  border: 2px solid var(--danger);
+  border-radius: 16px;
+  padding: 26px 22px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.version-block-icon {
+  font-size: 2.6rem;
+  margin-bottom: 10px;
+}
+
+.version-block-card h2 {
+  font-size: 1.25rem;
+  margin-bottom: 10px;
+  color: var(--danger);
+}
+
+.version-block-card p {
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+
+.version-block-btn {
+  width: 100%;
+  padding: 13px 16px;
+  font-size: 0.98rem;
+  font-weight: 700;
+}

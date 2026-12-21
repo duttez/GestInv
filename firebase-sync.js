@@ -219,21 +219,32 @@ function extractInventoryCountMap(products) {
 
     if (locs.length >= 2) {
       locs.forEach((loc) => {
-        const locCounts = p.countsByLocation?.[loc] || [];
+        const locCounts =
+          p.countsByLocation &&
+          Object.prototype.hasOwnProperty.call(p.countsByLocation, loc) &&
+          Array.isArray(p.countsByLocation[loc])
+            ? p.countsByLocation[loc]
+            : [];
         formats.forEach((_, idx) => {
           const rawVal = locCounts[idx];
-          map[buildInventoryCountKey(p, idx, loc, hasDup)] =
-            rawVal !== null && rawVal !== undefined && !isNaN(rawVal)
+          const num =
+            rawVal !== null && rawVal !== undefined && rawVal !== ""
               ? Number(rawVal)
-              : null;
+              : NaN;
+          map[buildInventoryCountKey(p, idx, loc, hasDup)] = Number.isFinite(num)
+            ? num
+            : null;
         });
       });
     } else {
       formats.forEach((f, idx) => {
-        map[buildInventoryCountKey(p, idx, null, hasDup)] =
-          f.value !== null && f.value !== undefined && !isNaN(f.value)
+        const num =
+          f.value !== null && f.value !== undefined && f.value !== ""
             ? Number(f.value)
-            : null;
+            : NaN;
+        map[buildInventoryCountKey(p, idx, null, hasDup)] = Number.isFinite(num)
+          ? num
+          : null;
       });
     }
   });
@@ -276,8 +287,17 @@ function extractConwayStocksMap(items) {
   const map = {};
   (items || []).forEach((item) => {
     const val = item.stockAlmacen;
-    map[item.id] =
-      val !== null && val !== undefined && !isNaN(val) ? Number(val) : null;
+    const num =
+      val !== null && val !== undefined && val !== "" ? Number(val) : NaN;
+    if (
+      typeof item.id === "string" &&
+      item.id &&
+      item.id !== "__proto__" &&
+      item.id !== "constructor" &&
+      item.id !== "prototype"
+    ) {
+      map[item.id] = Number.isFinite(num) ? num : null;
+    }
   });
   return map;
 }
@@ -445,10 +465,22 @@ function onFirebaseSyncStatusChange(callback) {
 }
 
 /**
+ * Indica si la app ha sido bloqueada por versión desactualizada obligatoria.
+ * Cuando es true, no se permite ninguna escritura ni sincronización hacia Firestore.
+ * @returns {boolean} true si el cliente está obsoleto.
+ */
+function isAppOutdated() {
+  return Boolean(
+    typeof window !== "undefined" && window.__GESTINV_OUTDATED__ === true,
+  );
+}
+
+/**
  * Indica si Firebase está habilitado, inicializado y con usuario autenticado.
  * @returns {boolean} true si se puede leer/escribir en Firestore.
  */
 function isFirebaseSyncActive() {
+  if (isAppOutdated()) return false;
   return Boolean(
     ENABLE_FIREBASE &&
       firebaseInitialized &&
@@ -499,6 +531,7 @@ function initFirebaseSync(callbacks = {}) {
   }
 
   window.addEventListener("online", () => {
+    if (isAppOutdated()) return;
     if (currentFirebaseUser) {
       if (typeof hasPendingLocalSync === "function" && hasPendingLocalSync() && !isBootstrappingAuth) {
         const epoch = ++authFlowEpoch;
@@ -515,6 +548,20 @@ function initFirebaseSync(callbacks = {}) {
   window.addEventListener("offline", () => {
     if (currentFirebaseUser) {
       setSyncStatus("sin_conexion");
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (isAppOutdated()) return;
+    if (document.visibilityState === "hidden" && currentFirebaseUser) {
+      flushPendingFirebaseWrites();
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (isAppOutdated()) return;
+    if (currentFirebaseUser) {
+      flushPendingFirebaseWrites();
     }
   });
 
@@ -841,6 +888,7 @@ async function reconcilePendingLocalChangesWithServer(
   dailyCountsSnap,
   dailyCustomSnap,
 ) {
+  if (isAppOutdated()) return;
   const localState = typeof getState === "function" ? getState() : createEmptyState();
   const invData = invSnap && invSnap.exists ? invSnap.data() || {} : null;
   const conwayData = conwaySnap && conwaySnap.exists ? conwaySnap.data() || {} : null;
@@ -895,6 +943,7 @@ async function reconcilePendingLocalChangesWithServer(
         }
 
         if (dirtyCounts || pendingFlag.inventoryMetaDirty) {
+          if (isAppOutdated()) return;
           await getSharedDocRef("inventory").set(mergePayload, { merge: true });
         }
 
@@ -980,6 +1029,7 @@ async function reconcilePendingLocalChangesWithServer(
         }
 
         if (dirtyStocks || pendingFlag.conwayMetaDirty) {
+          if (isAppOutdated()) return;
           await getSharedDocRef("conway").set(mergePayload, { merge: true });
         }
 
@@ -1033,6 +1083,7 @@ async function reconcilePendingLocalChangesWithServer(
             ? firebase.firestore.FieldValue.delete()
             : dirtyDaily[code];
       });
+      if (isAppOutdated()) return;
       await getSharedDocRef("dailyCounts").set(
         {
           counts: firestoreCountsPatch,
@@ -1052,6 +1103,7 @@ async function reconcilePendingLocalChangesWithServer(
     }
 
     if (pendingFlag.dailyCustomDirty) {
+      if (isAppOutdated()) return;
       const localCustom =
         typeof loadDailyCustomizations === "function"
           ? loadDailyCustomizations()
@@ -1299,22 +1351,51 @@ function startFirestoreSubscriptions() {
  * @param {Object} data Datos recibidos de Firestore.
  * @param {Object} [options={}] Opciones adicionales de fusión pasadas al callback remoto.
  */
+function isSafeSyncMapKey(key) {
+  return (
+    typeof key === "string" &&
+    key.length > 0 &&
+    key !== "__proto__" &&
+    key !== "constructor" &&
+    key !== "prototype"
+  );
+}
+
+function copySafeSyncMap(source) {
+  const out = {};
+  if (!source || typeof source !== "object" || Array.isArray(source)) {
+    return out;
+  }
+  Object.keys(source).forEach((k) => {
+    if (isSafeSyncMapKey(k)) {
+      out[k] = source[k];
+    }
+  });
+  return out;
+}
+
 function applyRemoteInventorySnapshot(data, options = {}) {
   if (!remoteCallbacks?.applyRemoteInventory) return;
 
-  const mergedCounts = { ...(data.counts || {}) };
+  const mergedCounts = copySafeSyncMap(data.counts);
   // Preserva cambios locales en cola (debounce) para evitar sobrescribir lo que el usuario teclea ahora.
   Object.keys(pendingInventoryCountPatch).forEach((k) => {
-    mergedCounts[k] = pendingInventoryCountPatch[k];
+    if (isSafeSyncMapKey(k)) {
+      mergedCounts[k] = pendingInventoryCountPatch[k];
+    }
   });
 
   const payload = {
     active: data.active === true && Array.isArray(data.products) && data.products.length > 0,
-    sessionId: data.sessionId || null,
-    fileName: data.fileName || "",
-    sheetName: data.sheetName || "Sheet1",
+    sessionId: typeof data.sessionId === "string" ? data.sessionId : null,
+    fileName: typeof data.fileName === "string" ? data.fileName : "",
+    sheetName: typeof data.sheetName === "string" ? data.sheetName : "Sheet1",
     locationColIndex:
-      typeof data.locationColIndex === "number" ? data.locationColIndex : 4,
+      Number.isInteger(data.locationColIndex) &&
+      data.locationColIndex >= 0 &&
+      data.locationColIndex <= 10
+        ? data.locationColIndex
+        : 4,
     workbookBase64:
       typeof data.workbookBase64 === "string" ? data.workbookBase64 : "",
     products: Array.isArray(data.products) ? data.products : [],
@@ -1346,16 +1427,18 @@ function applyRemoteInventorySnapshot(data, options = {}) {
 function applyRemoteConwaySnapshot(data, options = {}) {
   if (!remoteCallbacks?.applyRemoteConway) return;
 
-  const mergedStocks = { ...(data.stocks || {}) };
+  const mergedStocks = copySafeSyncMap(data.stocks);
   Object.keys(pendingConwayStockPatch).forEach((k) => {
-    mergedStocks[k] = pendingConwayStockPatch[k];
+    if (isSafeSyncMapKey(k)) {
+      mergedStocks[k] = pendingConwayStockPatch[k];
+    }
   });
 
   const payload = {
     active: data.active === true && Array.isArray(data.items) && data.items.length > 0,
-    sessionId: data.sessionId || null,
-    fileName: data.fileName || "",
-    sheetName: data.sheetName || "Sheet1",
+    sessionId: typeof data.sessionId === "string" ? data.sessionId : null,
+    fileName: typeof data.fileName === "string" ? data.fileName : "",
+    sheetName: typeof data.sheetName === "string" ? data.sheetName : "Sheet1",
     items: Array.isArray(data.items) ? data.items : [],
     stocks: mergedStocks,
   };
@@ -1381,13 +1464,11 @@ function applyRemoteConwaySnapshot(data, options = {}) {
 function applyRemoteDailyCountsSnapshot(data) {
   if (!remoteCallbacks?.applyRemoteDailyCounts) return;
 
-  const remoteCounts =
-    data.counts && typeof data.counts === "object" && !Array.isArray(data.counts)
-      ? { ...data.counts }
-      : {};
+  const remoteCounts = copySafeSyncMap(data.counts);
 
   // Mantiene cambios locales en cola de debounce.
   Object.keys(pendingDailyCountPatch).forEach((code) => {
+    if (!isSafeSyncMapKey(code)) return;
     const val = pendingDailyCountPatch[code];
     if (val === "__DELETE__") delete remoteCounts[code];
     else remoteCounts[code] = val;
@@ -1409,16 +1490,8 @@ function applyRemoteDailyCountsSnapshot(data) {
 function applyRemoteDailyCustomSnapshot(data) {
   if (!remoteCallbacks?.applyRemoteDailyCustom) return;
   const payload = {
-    flags:
-      data.flags && typeof data.flags === "object" && !Array.isArray(data.flags)
-        ? data.flags
-        : {},
-    overrides:
-      data.overrides &&
-      typeof data.overrides === "object" &&
-      !Array.isArray(data.overrides)
-        ? data.overrides
-        : {},
+    flags: copySafeSyncMap(data.flags),
+    overrides: copySafeSyncMap(data.overrides),
     customItems: Array.isArray(data.customItems) ? data.customItems : [],
   };
 
@@ -1440,6 +1513,7 @@ function applyRemoteDailyCustomSnapshot(data) {
  * @param {string} context Nombre de contexto para registro de errores.
  */
 function trackFirestoreWrite(writePromise, context) {
+  if (isAppOutdated()) return Promise.resolve();
   pendingWriteCount++;
   setSyncStatus(navigator.onLine === false ? "sin_conexion" : "sincronizando");
 
@@ -1475,6 +1549,7 @@ function getServerTimestamp() {
 function cloneSimpleObject(obj) {
   const out = {};
   Object.keys(obj || {}).forEach((k) => {
+    if (!isSafeSyncMapKey(k)) return;
     const val = obj[k];
     out[k] = val && typeof val === "object" ? { ...val } : val;
   });
@@ -1507,12 +1582,12 @@ function syncSessionStateToFirebase(currentState, options = {}) {
     // Si solo cambió un conteo concreto (o varios), enviamos únicamente esas claves.
     const nextCountMap = extractInventoryCountMap(currentState.products);
     const countDiff = {};
-    if (options.countKey) {
+    if (options.countKey && isSafeSyncMapKey(options.countKey)) {
       countDiff[options.countKey] =
         options.countValue !== undefined ? options.countValue : nextCountMap[options.countKey] ?? null;
     } else {
       Object.keys(nextCountMap).forEach((k) => {
-        if (nextCountMap[k] !== syncMeta.inventoryCountMap[k]) {
+        if (isSafeSyncMapKey(k) && nextCountMap[k] !== syncMeta.inventoryCountMap[k]) {
           countDiff[k] = nextCountMap[k];
         }
       });
@@ -1530,8 +1605,13 @@ function syncSessionStateToFirebase(currentState, options = {}) {
   }
 
   if (currentState.mode === "conway") {
-    const currentIds = (currentState.conwayItems || []).map((i) => i.id).join(",");
-    const prevIds = Object.keys(syncMeta.conwayStocksMap || {}).join(",");
+    const currentIds = (currentState.conwayItems || [])
+      .map((i) => String(i.id || ""))
+      .sort()
+      .join(",");
+    const prevIds = Object.keys(syncMeta.conwayStocksMap || {})
+      .sort()
+      .join(",");
     const isNewFile =
       Boolean(options.fullOverwrite) ||
       !syncMeta.conwaySessionId ||
@@ -1570,7 +1650,11 @@ function syncSessionStateToFirebase(currentState, options = {}) {
  * @param {Object<string, number|null>} diff Claves cambiadas -> nuevo valor o null.
  */
 function queueInventoryCountsPatch(diff) {
-  Object.assign(pendingInventoryCountPatch, diff);
+  Object.keys(diff || {}).forEach((k) => {
+    if (isSafeSyncMapKey(k)) {
+      pendingInventoryCountPatch[k] = diff[k];
+    }
+  });
   if (debounceTimers.inventoryCounts) {
     clearTimeout(debounceTimers.inventoryCounts);
   }
@@ -2005,6 +2089,7 @@ function flushDailyCountsPatch() {
 
   const firestorePatch = {};
   Object.keys(patch).forEach((code) => {
+    if (!isSafeSyncMapKey(code)) return;
     if (patch[code] === "__DELETE__") {
       firestorePatch[code] = firebase.firestore.FieldValue.delete();
       delete syncMeta.dailyCountsMap[code];

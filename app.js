@@ -6,6 +6,11 @@
  * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
+const APP_VERSION = "4.3.1";
+const APP_CACHE_VERSION = "gestinv-cache-v26";
+window.__GESTINV_OUTDATED__ = false;
+
+let versionCheckInFlight = false;
 let pendingUploadMode = "inventory";
 let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
@@ -16,6 +21,7 @@ let pendingExportCallback = null;
 let pendingChangesReviewText = "";
 
 window.addEventListener("DOMContentLoaded", async () => {
+  document.title = `GestInv-${APP_VERSION}`;
   initTheme();
   await loadCatalog();
   setupEventListeners();
@@ -28,6 +34,18 @@ window.addEventListener("DOMContentLoaded", async () => {
     showHomeScreen();
   }
 
+  window.addEventListener("online", () => {
+    checkAppVersion();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkAppVersion();
+    }
+  });
+
+  await checkAppVersion();
+  if (window.__GESTINV_OUTDATED__) return;
+
   initFirebaseIntegration();
 
   // El fallo de registro del Service Worker se ignora para no bloquear entornos locales sin HTTPS.
@@ -35,6 +53,163 @@ window.addEventListener("DOMContentLoaded", async () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 });
+
+/**
+ * Comprueba la versión obligatoria en version.json contra las constantes locales.
+ * Si no hay conexión o la petición falla, no bloquea el uso offline normal.
+ * Si hay red y difiere la versión o caché, bloquea toda la interfaz e impide
+ * cualquier escritura/sincronización hacia Firestore hasta actualizar.
+ * @returns {Promise<boolean>} true si el dispositivo está obsoleto y quedó bloqueado.
+ */
+async function checkAppVersion() {
+  if (navigator.onLine === false) return false;
+  if (versionCheckInFlight) return window.__GESTINV_OUTDATED__ === true;
+
+  versionCheckInFlight = true;
+  try {
+    const response = await fetch("./version.json?t=" + Date.now(), {
+      cache: "no-store",
+    });
+    if (!response.ok) return window.__GESTINV_OUTDATED__ === true;
+
+    const remote = await response.json();
+    if (
+      !remote ||
+      typeof remote !== "object" ||
+      typeof remote.version !== "string" ||
+      typeof remote.cache !== "string"
+    ) {
+      return window.__GESTINV_OUTDATED__ === true;
+    }
+
+    if (
+      remote.version !== APP_VERSION ||
+      remote.cache !== APP_CACHE_VERSION
+    ) {
+      showMandatoryUpdateOverlay(remote.version);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    // Sin red o error temporal al consultar version.json: se mantiene el modo offline normal.
+    return window.__GESTINV_OUTDATED__ === true;
+  } finally {
+    versionCheckInFlight = false;
+  }
+}
+
+/**
+ * Activa el bloqueo global de versión obsoleta, detiene la sincronización de Firebase
+ * y muestra un overlay a pantalla completa sin botón de cierre.
+ * @param {string} remoteVersion Versión obligatoria devuelta por version.json.
+ */
+function showMandatoryUpdateOverlay(remoteVersion) {
+  window.__GESTINV_OUTDATED__ = true;
+
+  if (typeof clearPendingWriteTimers === "function") {
+    clearPendingWriteTimers();
+  }
+  if (typeof stopFirestoreSubscriptions === "function") {
+    stopFirestoreSubscriptions();
+  }
+
+  const versionText = remoteVersion
+    ? `v${String(remoteVersion).replace(/^v/i, "")}`
+    : "nueva";
+  const message = `Hay una nueva versión obligatoria de GestInv (${versionText}). Tu dispositivo está usando una versión antigua y se ha bloqueado para evitar perder o pisar datos.`;
+
+  let overlay = document.getElementById("versionBlockOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "versionBlockOverlay";
+    overlay.className = "version-block-overlay";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "versionBlockTitle");
+    overlay.setAttribute("aria-describedby", "versionBlockMessage");
+    // Estilos críticos en línea para garantizar el bloqueo total incluso si styles.css estuviera desactualizado.
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,0.96);backdrop-filter:blur(6px);";
+
+    const card = document.createElement("div");
+    card.className = "version-block-card";
+
+    const icon = document.createElement("div");
+    icon.className = "version-block-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "⚠️";
+
+    const title = document.createElement("h2");
+    title.id = "versionBlockTitle";
+    title.textContent = "Actualización obligatoria";
+
+    const desc = document.createElement("p");
+    desc.id = "versionBlockMessage";
+    desc.textContent = message;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "versionBlockUpdateBtn";
+    btn.className = "btn btn-primary version-block-btn";
+    btn.textContent = "Actualizar ahora";
+    btn.addEventListener("click", () => forceMandatoryAppUpdate(btn));
+
+    card.appendChild(icon);
+    card.appendChild(title);
+    card.appendChild(desc);
+    card.appendChild(btn);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  } else {
+    const desc = document.getElementById("versionBlockMessage");
+    if (desc) desc.textContent = message;
+  }
+
+  document.documentElement.style.overflow = "hidden";
+  document.body.style.overflow = "hidden";
+  if (
+    document.activeElement &&
+    typeof document.activeElement.blur === "function"
+  ) {
+    document.activeElement.blur();
+  }
+  const updateBtn = document.getElementById("versionBlockUpdateBtn");
+  if (updateBtn && typeof updateBtn.focus === "function") {
+    updateBtn.focus();
+  }
+}
+
+/**
+ * Desregistra todos los Service Workers activos, elimina todas las cachés
+ * y recarga la página forzando una descarga limpia desde el servidor.
+ * @param {HTMLButtonElement|null} btn Botón de actualización pulsado.
+ */
+async function forceMandatoryAppUpdate(btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Actualizando...";
+  }
+  try {
+    if (
+      "serviceWorker" in navigator &&
+      typeof navigator.serviceWorker.getRegistrations === "function"
+    ) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.allSettled(registrations.map((reg) => reg.unregister()));
+    }
+  } catch (err) {
+    console.warn("No se pudieron desregistrar los Service Workers:", err);
+  }
+  try {
+    if (typeof caches !== "undefined" && typeof caches.keys === "function") {
+      const cacheKeys = await caches.keys();
+      await Promise.allSettled(cacheKeys.map((key) => caches.delete(key)));
+    }
+  } catch (err) {
+    console.warn("No se pudieron borrar las cachés:", err);
+  }
+  window.location.replace(window.location.pathname + "?v=" + Date.now());
+}
 
 /**
  * Registra los listeners globales de carga de archivos, filtros, modales, foco numérico y barra rápida.
@@ -63,6 +238,49 @@ function setupEventListeners() {
       updateQuickBarVisibility();
     }
   });
+
+  // Delegación de eventos para tarjetas de Inventario Mensual y Pedido Conway (evita handlers inline con IDs).
+  const appContentEl = document.getElementById("appContent");
+  if (appContentEl) {
+    appContentEl.addEventListener("click", (e) => {
+      const invTarget = e.target.closest("[data-inv-action][data-prod-id]");
+      if (invTarget) {
+        const { invAction, prodId, locIdx } = invTarget.dataset;
+        if (invAction === "toggle") toggleCard(prodId);
+        else if (invAction === "select-loc") selectProductLocation(prodId, Number(locIdx));
+        else if (invAction === "edit") openEditProductModal(prodId);
+        else if (invAction === "clear") clearProduct(prodId);
+        else if (invAction === "zero") setAllZero(prodId);
+        return;
+      }
+
+      const conwayTarget = e.target.closest("[data-conway-action][data-conway-id]");
+      if (conwayTarget) {
+        const { conwayAction, conwayId } = conwayTarget.dataset;
+        if (conwayAction === "status") handleConwayStatusClick(conwayId);
+        else if (conwayAction === "clear") clearConwayStock(conwayId);
+        else if (conwayAction === "edit") openConwayEditModal(conwayId);
+      }
+    });
+
+    appContentEl.addEventListener("input", (e) => {
+      const el = e.target;
+      if (el.matches("[data-inv-field='qty'][data-prod-id]")) {
+        updateValue(el.dataset.prodId, Number(el.dataset.formatIdx), el.value, true);
+      } else if (el.matches("[data-conway-field='stock'][data-conway-id]")) {
+        updateConwayStock(el.dataset.conwayId, el.value, true);
+      }
+    });
+
+    appContentEl.addEventListener("change", (e) => {
+      const el = e.target;
+      if (el.matches("[data-inv-field='qty'][data-prod-id]")) {
+        updateValue(el.dataset.prodId, Number(el.dataset.formatIdx), el.value);
+      } else if (el.matches("[data-conway-field='stock'][data-conway-id]")) {
+        updateConwayStock(el.dataset.conwayId, el.value);
+      }
+    });
+  }
 
   // Botones rápidos (-10, -5, -1, +1, +5, +10): usan preventDefault() para no robar el foco
   // al input numérico ni cerrar el teclado móvil, y evitan el doble disparo touch + mouse.
@@ -499,7 +717,7 @@ function showHomeScreen() {
   lastFocusedInput = null;
   updateQuickBarVisibility();
 
-  document.getElementById("fileNameDisplay").textContent = "GestInv-4.3";
+  document.getElementById("fileNameDisplay").textContent = `GestInv-${APP_VERSION}`;
   document.getElementById("modeBadge").style.display = "none";
   document.getElementById("filterArea").style.display = "none";
   document.getElementById("footerBar").style.display = "none";
@@ -866,6 +1084,18 @@ async function handleFileUpload(e) {
   const file = fileInput.files && fileInput.files[0];
   if (!file) return;
 
+  const MAX_EXCEL_BYTES = 8 * 1024 * 1024; // 8 MB
+  if (!/\.(xlsx|xls)$/i.test(String(file.name || ""))) {
+    fileInput.value = "";
+    alert("Formato no válido. Selecciona un archivo Excel (.xlsx o .xls).");
+    return;
+  }
+  if (file.size === 0 || file.size > MAX_EXCEL_BYTES) {
+    fileInput.value = "";
+    alert("El archivo está vacío o supera el tamaño máximo permitido (8 MB).");
+    return;
+  }
+
   const targetMode = pendingUploadMode;
 
   if (isUploadBlockedLocally(targetMode)) {
@@ -902,6 +1132,10 @@ async function handleFileUpload(e) {
   }
 
   const reader = new FileReader();
+  reader.onerror = function () {
+    fileInput.value = "";
+    alert("No se pudo leer el archivo seleccionado. Inténtalo de nuevo.");
+  };
   reader.onload = async function (evt) {
     const arrayBuffer = evt.target.result;
 
