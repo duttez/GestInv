@@ -70,7 +70,7 @@
 body {
   background: var(--bg);
   color: var(--text);
-  padding-bottom: 130px;
+  padding-bottom: 90px;
   min-height: 100vh;
 }
 
@@ -749,40 +749,53 @@ main {
   justify-content: center;
 }
 
-/* Barra rápida flotante encima del footer */
+/* Barra rápida integrada dentro de la tarjeta activa (encima de .card-actions) */
 .quick-bar {
-  position: fixed;
-  bottom: 62px;
-  left: 0;
-  right: 0;
-  z-index: 24;
-  background: var(--card);
-  border-top: 1px solid var(--border);
-  padding: 7px 10px;
   display: none;
-  justify-content: center;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  margin-top: 12px;
+  padding: 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 
 .quick-bar.show {
-  display: flex;
+  display: grid;
 }
 
 .quick-btn {
-  flex: 1;
-  max-width: 68px;
-  min-height: 38px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 2px;
   border-radius: 8px;
   border: 1px solid var(--border);
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  background: var(--input-bg);
+  background: var(--card);
   color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .quick-bar {
+    gap: 4px;
+    padding: 5px;
+  }
+
+  .quick-btn {
+    min-height: 38px;
+    font-size: 0.82rem;
+  }
 }
 
 .quick-btn.neg {

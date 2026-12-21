@@ -618,7 +618,7 @@ function renderProducts() {
       const clearBtnLabel = isMultiLoc ? "Limpiar zona" : "Limpiar";
       const zeroBtnLabel = isMultiLoc
         ? "0️⃣ Zona a 0"
-        : "0️⃣ Marcar todo a 0";
+        : "0️⃣ Marcar vacíos a 0";
 
       return `
       <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${safeProdId}">

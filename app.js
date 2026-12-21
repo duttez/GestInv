@@ -6,14 +6,15 @@
  * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
-const APP_VERSION = "4.3.1";
-const APP_CACHE_VERSION = "gestinv-cache-v26";
+const APP_VERSION = "4.3.2";
+const APP_CACHE_VERSION = "gestinv-cache-v28";
 window.__GESTINV_OUTDATED__ = false;
 
 let versionCheckInFlight = false;
 let pendingUploadMode = "inventory";
 let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
+let quickBarEl = null;
 let lastQuickTouchTime = 0;
 let toastTimer = null;
 let notifyBtnResetTimer = null;
@@ -282,34 +283,8 @@ function setupEventListeners() {
     });
   }
 
-  // Botones rápidos (-10, -5, -1, +1, +5, +10): usan preventDefault() para no robar el foco
-  // al input numérico ni cerrar el teclado móvil, y evitan el doble disparo touch + mouse.
-  document.querySelectorAll(".quick-btn").forEach((btn) => {
-    const delta = Number(btn.dataset.delta);
-
-    btn.addEventListener(
-      "touchstart",
-      (e) => {
-        e.preventDefault();
-        lastQuickTouchTime = Date.now();
-        applyQuickDelta(delta);
-      },
-      { passive: false },
-    );
-
-    btn.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      if (Date.now() - lastQuickTouchTime < 500) return;
-      applyQuickDelta(delta);
-    });
-
-    btn.addEventListener("click", (e) => {
-      // Fallback solo para activación por teclado (Enter/Space)
-      if (e.detail === 0) {
-        applyQuickDelta(delta);
-      }
-    });
-  });
+  // La barra rápida (-10..-1 / +1..+10) se crea de forma única y se inserta dentro de la tarjeta activa.
+  getOrCreateQuickBar();
 
   // Cerrar modales al hacer clic fuera del cuadro
   document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
@@ -1373,21 +1348,110 @@ function resetInventory() {
 }
 
 // ==========================================
-// 3. BARRA FLOTANTE RÁPIDA (-10..-1 / +1..+10)
+// 3. BARRA RÁPIDA EN TARJETA (-10..-1 / +1..+10)
 // ==========================================
 
 /**
- * Muestra u oculta la barra rápida según exista una vista de trabajo activa y un input numérico válido en el DOM.
+ * Crea una única instancia reutilizable de la barra rápida y registra sus eventos con preventDefault()
+ * para mantener el foco en el campo activo y evitar que se cierre el teclado virtual en móvil.
+ * @returns {HTMLDivElement} Nodo DOM de la barra rápida.
+ */
+function getOrCreateQuickBar() {
+  if (quickBarEl) return quickBarEl;
+
+  const bar = document.createElement("div");
+  bar.className = "quick-bar";
+  bar.id = "quickBar";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Ajuste rápido de cantidad");
+  bar.innerHTML = `
+    <button type="button" class="quick-btn neg" data-delta="-10">-10</button>
+    <button type="button" class="quick-btn neg" data-delta="-5">-5</button>
+    <button type="button" class="quick-btn neg" data-delta="-1">-1</button>
+    <button type="button" class="quick-btn pos" data-delta="1">+1</button>
+    <button type="button" class="quick-btn pos" data-delta="5">+5</button>
+    <button type="button" class="quick-btn pos" data-delta="10">+10</button>
+  `;
+
+  bar.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const btn = e.target.closest(".quick-btn");
+    if (!btn) return;
+    applyQuickDelta(Number(btn.dataset.delta));
+  });
+
+  bar.addEventListener(
+    "touchstart",
+    (e) => {
+      e.preventDefault();
+      if (window.PointerEvent) return;
+      const btn = e.target.closest(".quick-btn");
+      if (!btn) return;
+      lastQuickTouchTime = Date.now();
+      applyQuickDelta(Number(btn.dataset.delta));
+    },
+    { passive: false },
+  );
+
+  bar.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (window.PointerEvent || Date.now() - lastQuickTouchTime < 500 || e.button !== 0) return;
+    const btn = e.target.closest(".quick-btn");
+    if (!btn) return;
+    applyQuickDelta(Number(btn.dataset.delta));
+  });
+
+  bar.addEventListener("click", (e) => {
+    // Fallback solo para activación por teclado (Enter/Space)
+    if (e.detail !== 0) return;
+    const btn = e.target.closest(".quick-btn");
+    if (!btn) return;
+    applyQuickDelta(Number(btn.dataset.delta));
+  });
+
+  quickBarEl = bar;
+  return quickBarEl;
+}
+
+/**
+ * Monta la barra rápida única dentro de la tarjeta del input numérico activo (justo encima
+ * de los botones de acción) o la oculta y retira del DOM cuando no hay edición activa.
  */
 function updateQuickBarVisibility() {
-  const quickBar = document.getElementById("quickBar");
-  if (!quickBar) return;
   const workingView = activeView === "daily" || (activeView !== "home" && hasActiveSession());
-  const shouldShow =
+  const hasValidInput =
     workingView &&
     lastFocusedInput &&
     document.body.contains(lastFocusedInput);
-  quickBar.classList.toggle("show", Boolean(shouldShow));
+
+  if (!hasValidInput) {
+    if (quickBarEl) {
+      quickBarEl.classList.remove("show");
+      if (quickBarEl.parentNode) {
+        quickBarEl.parentNode.removeChild(quickBarEl);
+      }
+    }
+    return;
+  }
+
+  const card = lastFocusedInput.closest(".product-card");
+  const actions = card ? card.querySelector(".card-actions") : null;
+  if (!card || !actions || !actions.parentNode) {
+    if (quickBarEl) {
+      quickBarEl.classList.remove("show");
+      if (quickBarEl.parentNode) {
+        quickBarEl.parentNode.removeChild(quickBarEl);
+      }
+    }
+    return;
+  }
+
+  const bar = getOrCreateQuickBar();
+  if (bar.parentNode !== actions.parentNode || bar.nextElementSibling !== actions) {
+    actions.parentNode.insertBefore(bar, actions);
+  }
+  bar.classList.add("show");
 }
 
 /**

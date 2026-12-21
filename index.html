@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GestInv" />
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2897/2897785.png" />
-    <title>GestInv-4.3.1</title>
+    <title>GestInv-4.3.2</title>
     <link rel="manifest" href="manifest.json" />
     <!-- SheetJS para leer y escribir .xlsx en local -->
     <!--suppress JSUnresolvedLibraryURL -->
@@ -35,7 +35,7 @@
     <header>
         <div class="top-bar">
             <div class="brand-wrap">
-                <div class="file-title" id="fileNameDisplay">GestInv-4.3.1</div>
+                <div class="file-title" id="fileNameDisplay">GestInv-4.3.2</div>
                 <span class="mode-pill" id="modeBadge" style="display:none;"></span>
             </div>
             <div class="header-actions">
@@ -84,16 +84,6 @@
     </header>
 
     <main id="appContent"></main>
-
-    <!-- Barra flotante rápida de suma/resta -->
-    <div class="quick-bar" id="quickBar" aria-label="Ajuste rápido de cantidad">
-        <button type="button" class="quick-btn neg" data-delta="-10">-10</button>
-        <button type="button" class="quick-btn neg" data-delta="-5">-5</button>
-        <button type="button" class="quick-btn neg" data-delta="-1">-1</button>
-        <button type="button" class="quick-btn pos" data-delta="1">+1</button>
-        <button type="button" class="quick-btn pos" data-delta="5">+5</button>
-        <button type="button" class="quick-btn pos" data-delta="10">+10</button>
-    </div>
 
     <footer id="footerBar" style="display:none;">
         <button class="btn btn-success" id="footerExportBtn" onclick="handleFooterExport('excel')">💾 Exportar
@@ -423,10 +413,11 @@
                 <div class="help-section">
                     <h4>⚡ Barra rápida</h4>
                     <ul>
-                        <li><strong>Ajuste numérico rápido:</strong> al tocar cualquier casilla numérica aparece abajo
-                            la barra flotante con <strong>-10</strong>, <strong>-5</strong>, <strong>-1</strong>,
-                            <strong>+1</strong>, <strong>+5</strong> y <strong>+10</strong> para sumar o restar de un
-                            toque (mínimo 0, sin cerrar el teclado del móvil).</li>
+                        <li><strong>Ajuste numérico rápido:</strong> al tocar cualquier casilla numérica aparece
+                            dentro de la tarjeta activa (justo encima de los botones de acción) la barra con
+                            <strong>-10</strong>, <strong>-5</strong>, <strong>-1</strong>, <strong>+1</strong>,
+                            <strong>+5</strong> y <strong>+10</strong> para sumar o restar de un toque (mínimo 0, sin
+                            cerrar el teclado del móvil).</li>
                         <li><strong>Buscador superior:</strong> filtra al instante por nombre, código o ingrediente según
                             el módulo activo.</li>
                         <li><strong>Desplegables de filtro (Inventario Mensual):</strong> filtra por

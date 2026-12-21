@@ -1213,13 +1213,13 @@
   },
   "0451": {
     "nombre": "Canutillo Smoothies/Frappes",
-    "ubicacion": "Secos barra",
+    "ubicacion": "Secos / Barra",
     "coeficiente": null,
     "inventarioDiario": false
   },
   "0327": {
     "nombre": "Kit Cumpleaños",
-    "ubicacion": "Sótano oficina",
+    "ubicacion": "Sótano / Oficina",
     "coeficiente": 100,
     "inventarioDiario": false
   },

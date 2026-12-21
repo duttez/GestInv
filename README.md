@@ -1,4 +1,4 @@
-# GestInv (GestInv-4.3.1)
+# GestInv (GestInv-4.3.2)
 
 **GestInv** es una aplicación pensada para llevar el control del restaurante desde el móvil o el ordenador, de forma rápida y en equipo.
 
@@ -98,7 +98,7 @@ El archivo Excel de **Inventario Mensual** **es aportado por uno de los supervis
 
 ### 7. Barra rápida y filtros
 
-- **Barra flotante de ajuste rápido:** al tocar cualquier casilla numérica aparece abajo la barra con los botones **-10, -5, -1, +1, +5 y +10** para sumar o restar de un toque sin cerrar el teclado (mínimo 0).
+- **Barra de ajuste rápido en tarjeta:** al tocar cualquier casilla numérica aparece dentro de la tarjeta activa (justo encima de los botones de acción) la barra con los botones **-10, -5, -1, +1, +5 y +10** para sumar o restar de un toque sin cerrar el teclado (mínimo 0).
 - **Buscador superior:** filtra por nombre, código o ingrediente según la pantalla activa.
 - **Filtros de Familia y Lugar (Inventario Mensual):** permiten trabajar por categoría o zona concreta.
 - **Pestañas de estado:** alterna entre **Todos**, **Pendientes** y **Contados** (o **Calculados** en Conway).
@@ -153,7 +153,7 @@ GestInv es una PWA estática servida sin paso de compilación (compatible con Gi
 - `pdf-export.js`: generación de informes PDF con jsPDF y jspdf-autotable.
 - `app.js`: orquestador de navegación, modales globales, tema, formato numérico español y barra rápida.
 - `version.json`: manifiesto de versión obligatoria comprobado en red para bloquear clientes cacheados obsoletos.
-- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v26`).
+- `manifest.json` y `sw.js`: metadatos PWA y caché offline (`gestinv-cache-v28`).
 
 Las librerías externas (SheetJS, jsPDF, jspdf-autotable y Firebase compat) se cargan desde CDN y quedan cacheadas para permitir su uso sin conexión tras la primera visita.
 
