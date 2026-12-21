@@ -471,6 +471,12 @@ function loadFromStorage() {
           .map((p, idx) => ({
             ...p,
             id: sanitizeEntityId(p.id, "prod", idx),
+            rowIndex:
+              Number.isInteger(p.rowIndex) &&
+              p.rowIndex >= 0 &&
+              p.rowIndex <= 100000
+                ? p.rowIndex
+                : null,
             code: typeof p.code === "string" ? p.code : String(p.code ?? ""),
             name: typeof p.name === "string" ? p.name : String(p.name ?? ""),
             family:
@@ -485,11 +491,22 @@ function loadFromStorage() {
               typeof p.location === "string" && p.location
                 ? p.location
                 : "Sin asignar",
+            maxOriginalFormatCol:
+              Number.isInteger(p.maxOriginalFormatCol) &&
+              p.maxOriginalFormatCol >= 6 &&
+              p.maxOriginalFormatCol <= 200
+                ? p.maxOriginalFormatCol
+                : 6,
             formats: Array.isArray(p.formats)
               ? p.formats
                   .filter((f) => isPlainObject(f))
                   .map((f) => ({
-                    colIndex: Number.isInteger(f.colIndex) ? f.colIndex : 6,
+                    colIndex:
+                      Number.isInteger(f.colIndex) &&
+                      f.colIndex >= 6 &&
+                      f.colIndex <= 200
+                        ? f.colIndex
+                        : 6,
                     unit: typeof f.unit === "string" ? f.unit : String(f.unit ?? ""),
                     value: toFiniteNonNegOrNull(f.value),
                   }))
@@ -614,6 +631,7 @@ function migrateLegacyStorage() {
  */
 function clearStorageSession(options = {}) {
   const prevMode = state.mode;
+  const prevSessionId = state.sessionId || null;
   const shouldClearRemote = options.clearRemote !== false;
   safeStorageRemove(STORAGE_KEY);
   state = createEmptyState();
@@ -628,7 +646,7 @@ function clearStorageSession(options = {}) {
     typeof syncClearSessionToFirebase === "function" &&
     !(typeof isFirebaseApplyingRemote === "function" && isFirebaseApplyingRemote())
   ) {
-    syncClearSessionToFirebase(prevMode);
+    syncClearSessionToFirebase(prevMode, prevSessionId);
   }
 }
 
@@ -1216,7 +1234,9 @@ function applyRemoteInventoryData(remote, options = {}) {
     const prod = {
       id: sanitizeEntityId(meta.id, "prod", mIdx),
       rowIndex:
-        Number.isInteger(meta.rowIndex) && meta.rowIndex >= 0
+        Number.isInteger(meta.rowIndex) &&
+        meta.rowIndex >= 0 &&
+        meta.rowIndex <= 100000
           ? meta.rowIndex
           : null,
       code: typeof meta.code === "string" ? meta.code : String(meta.code ?? ""),
@@ -1238,7 +1258,9 @@ function applyRemoteInventoryData(remote, options = {}) {
       isEdited: Boolean(meta.isEdited),
       isAdded: Boolean(meta.isAdded),
       maxOriginalFormatCol:
-        Number.isInteger(meta.maxOriginalFormatCol) && meta.maxOriginalFormatCol >= 6
+        Number.isInteger(meta.maxOriginalFormatCol) &&
+        meta.maxOriginalFormatCol >= 6 &&
+        meta.maxOriginalFormatCol <= 200
           ? meta.maxOriginalFormatCol
           : 6,
       formats: Array.isArray(meta.formats)
@@ -1246,7 +1268,11 @@ function applyRemoteInventoryData(remote, options = {}) {
             .filter((f) => isPlainObject(f))
             .map((f) => ({
               colIndex:
-                Number.isInteger(f.colIndex) && f.colIndex >= 6 ? f.colIndex : 6,
+                Number.isInteger(f.colIndex) &&
+                f.colIndex >= 6 &&
+                f.colIndex <= 200
+                  ? f.colIndex
+                  : 6,
               unit: typeof f.unit === "string" ? f.unit : String(f.unit ?? ""),
               value: null,
             }))

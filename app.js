@@ -6,8 +6,8 @@
  * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
-const APP_VERSION = "4.3.4";
-const APP_CACHE_VERSION = "gestinv-cache-v30";
+const APP_VERSION = "4.3.5";
+const APP_CACHE_VERSION = "gestinv-cache-v31";
 let appVersionLabel = APP_VERSION;
 window.__GESTINV_OUTDATED__ = false;
 
@@ -16,7 +16,7 @@ const SPANISH_NUM_RE =
 const MAX_DECIMAL_LEN = 32;
 const MAX_DECIMAL_ABS = 1e9;
 
-let versionCheckInFlight = false;
+let versionCheckPromise = null;
 let pendingUploadMode = "inventory";
 let activeView = "home"; // "home" | "inventory" | "conway" | "daily"
 let lastFocusedInput = null;
@@ -90,42 +90,45 @@ function applyAppVersionUI() {
  */
 async function checkAppVersion() {
   if (navigator.onLine === false) return false;
-  if (versionCheckInFlight) return window.__GESTINV_OUTDATED__ === true;
+  if (versionCheckPromise) return versionCheckPromise;
 
-  versionCheckInFlight = true;
-  try {
-    const response = await fetch("./version.json?t=" + Date.now(), {
-      cache: "no-store",
-    });
-    if (!response.ok) return window.__GESTINV_OUTDATED__ === true;
+  versionCheckPromise = (async () => {
+    try {
+      const response = await fetch("./version.json?t=" + Date.now(), {
+        cache: "no-store",
+      });
+      if (!response.ok) return window.__GESTINV_OUTDATED__ === true;
 
-    const remote = await response.json();
-    if (
-      !remote ||
-      typeof remote !== "object" ||
-      typeof remote.version !== "string" ||
-      typeof remote.cache !== "string"
-    ) {
+      const remote = await response.json();
+      if (
+        !remote ||
+        typeof remote !== "object" ||
+        typeof remote.version !== "string" ||
+        typeof remote.cache !== "string"
+      ) {
+        return window.__GESTINV_OUTDATED__ === true;
+      }
+
+      if (
+        remote.version !== APP_VERSION ||
+        remote.cache !== APP_CACHE_VERSION
+      ) {
+        showMandatoryUpdateOverlay(remote.version);
+        return true;
+      }
+
+      appVersionLabel = remote.version;
+      applyAppVersionUI();
+      return false;
+    } catch (err) {
+      // Sin red o error temporal al consultar version.json: se mantiene el modo offline normal.
       return window.__GESTINV_OUTDATED__ === true;
+    } finally {
+      versionCheckPromise = null;
     }
+  })();
 
-    if (
-      remote.version !== APP_VERSION ||
-      remote.cache !== APP_CACHE_VERSION
-    ) {
-      showMandatoryUpdateOverlay(remote.version);
-      return true;
-    }
-
-    appVersionLabel = remote.version;
-    applyAppVersionUI();
-    return false;
-  } catch (err) {
-    // Sin red o error temporal al consultar version.json: se mantiene el modo offline normal.
-    return window.__GESTINV_OUTDATED__ === true;
-  } finally {
-    versionCheckInFlight = false;
-  }
+  return versionCheckPromise;
 }
 
 /**
@@ -195,6 +198,9 @@ function showMandatoryUpdateOverlay(remoteVersion) {
     if (desc) desc.textContent = message;
   }
 
+  document.querySelectorAll("header, main, footer").forEach((el) => {
+    el.inert = true;
+  });
   document.documentElement.style.overflow = "hidden";
   document.body.style.overflow = "hidden";
   if (

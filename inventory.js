@@ -1353,10 +1353,35 @@ function goToPending() {
 async function exportExcel(fillZeros) {
   closeModal();
 
+  if (!state.workbookBase64) {
+    showToast(
+      "⚠️ Este dispositivo no dispone del archivo Excel original (demasiado grande para sincronizarse). Puedes exportar el inventario en PDF.",
+      6500,
+    );
+    return;
+  }
+
   const products = getInventoryProducts();
-  const arrayBuffer = base64ToArrayBuffer(state.workbookBase64);
-  const workbook = XLSX.read(arrayBuffer, { type: "array" });
+  let workbook;
+  try {
+    const arrayBuffer = base64ToArrayBuffer(state.workbookBase64);
+    workbook = XLSX.read(arrayBuffer, { type: "array" });
+  } catch (err) {
+    console.warn("Error leyendo el libro Excel almacenado:", err);
+    showToast(
+      "⚠️ No se pudo leer el archivo Excel original en este dispositivo. Puedes exportar el inventario en PDF.",
+      6500,
+    );
+    return;
+  }
   const worksheet = workbook.Sheets[state.sheetName];
+  if (!worksheet) {
+    showToast(
+      "⚠️ No se encontró la hoja original del archivo Excel en este dispositivo. Puedes exportar el inventario en PDF.",
+      6500,
+    );
+    return;
+  }
 
   const ref = worksheet["!ref"] || "A1";
   const range = XLSX.utils.decode_range(ref);

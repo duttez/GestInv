@@ -69,6 +69,7 @@ let syncMeta = {
   conwayStocksMap: {},
   conwayItemsSig: "",
   dailyCountsMap: {},
+  dailyCustom: { flags: {}, overrides: {}, customItemCodes: [] },
 };
 
 // Temporizadores y colas de escritura debounced.
@@ -550,10 +551,19 @@ function initFirebaseSync(callbacks = {}) {
     return false;
   }
 
-  window.addEventListener("online", () => {
+  window.addEventListener("online", async () => {
     if (isAppOutdated()) return;
+    if (typeof checkAppVersion === "function") {
+      const outdated = await checkAppVersion();
+      if (outdated || isAppOutdated()) return;
+    }
+    if (navigator.onLine === false) return;
     if (currentFirebaseUser) {
-      if (typeof hasPendingLocalSync === "function" && hasPendingLocalSync() && !isBootstrappingAuth) {
+      if (
+        typeof hasPendingLocalSync === "function" &&
+        hasPendingLocalSync() &&
+        !isBootstrappingAuth
+      ) {
         const epoch = ++authFlowEpoch;
         bootstrapAuthenticatedSync(epoch);
         return;
@@ -706,6 +716,7 @@ async function signOutFromFirebase() {
     inventory: { loaded: false, active: false, fileName: "", sessionId: null },
     conway: { loaded: false, active: false, fileName: "", sessionId: null },
   };
+  syncMeta.dailyCustom = { flags: {}, overrides: {}, customItemCodes: [] };
   setSyncStatus("sin_sesion");
   if (remoteCallbacks?.onRemoteSessionLockChange) {
     remoteCallbacks.onRemoteSessionLockChange("inventory", getRemoteSessionInfo("inventory"));
@@ -934,8 +945,8 @@ async function reconcilePendingLocalChangesWithServer(
     if (localState.mode === "inventory" && localState.products.length > 0) {
       if (!invData) {
         // No existe sesión remota aún: subimos la sesión local completa.
-        await pushFullInventoryState(localState);
-        if (typeof clearPendingLocalSync === "function") {
+        const uploaded = await pushFullInventoryState(localState);
+        if (uploaded && typeof clearPendingLocalSync === "function") {
           clearPendingLocalSync("inventory");
         }
       } else if (
@@ -1038,8 +1049,8 @@ async function reconcilePendingLocalChangesWithServer(
 
     if (localState.mode === "conway" && localState.conwayItems.length > 0) {
       if (!conwayData) {
-        await pushFullConwayState(localState);
-        if (typeof clearPendingLocalSync === "function") {
+        const uploaded = await pushFullConwayState(localState);
+        if (uploaded && typeof clearPendingLocalSync === "function") {
           clearPendingLocalSync("conway");
         }
       } else if (
@@ -1143,16 +1154,33 @@ async function reconcilePendingLocalChangesWithServer(
         typeof loadDailyCustomizations === "function"
           ? loadDailyCustomizations()
           : { flags: {}, overrides: {}, customItems: [] };
+      const mergedFlags = {
+        ...copySafeSyncMap(dailyCustomData?.flags),
+        ...copySafeSyncMap(localCustom.flags),
+      };
+      const mergedOverrides = {
+        ...copySafeSyncMap(dailyCustomData?.overrides),
+        ...copySafeSyncMap(localCustom.overrides),
+      };
+      const mergedCustomItems = mergeDailyCustomItems(
+        dailyCustomData?.customItems,
+        localCustom.customItems,
+      );
       await getSharedDocRef("dailyCustom").set(
         {
-          flags: localCustom.flags || {},
-          overrides: localCustom.overrides || {},
-          customItems: localCustom.customItems || [],
+          flags: mergedFlags,
+          overrides: mergedOverrides,
+          customItems: mergedCustomItems,
           updatedAt: getServerTimestamp(),
           updatedBy: currentFirebaseUser?.email || "",
         },
         { merge: true },
       );
+      applyRemoteDailyCustomSnapshot({
+        flags: mergedFlags,
+        overrides: mergedOverrides,
+        customItems: mergedCustomItems,
+      });
     } else if (dailyCustomData) {
       applyRemoteDailyCustomSnapshot(dailyCustomData);
     }
@@ -1225,13 +1253,25 @@ async function joinSharedCloudSession(mode) {
 async function closeSharedCloudSession(mode) {
   const key = mode === "conway" ? "conway" : "inventory";
   const localState = typeof getState === "function" ? getState() : null;
+  const expectedSessionId =
+    (localState && localState.mode === key && localState.sessionId) ||
+    syncMeta[key === "conway" ? "conwaySessionId" : "inventorySessionId"] ||
+    remoteSessionsCache[key]?.sessionId ||
+    null;
+  let cleared = true;
   if (isFirebaseSyncActive()) {
-    await syncClearSessionToFirebase(key);
+    cleared = await syncClearSessionToFirebase(key, expectedSessionId);
+  }
+  if (cleared === false) {
+    return;
   }
   if (localState && localState.mode === key && typeof clearStorageSession === "function") {
     clearStorageSession({ clearRemote: false });
   }
-  updateRemoteSessionCache(key, { active: false, sessionId: syncMeta[key === "conway" ? "conwaySessionId" : "inventorySessionId"] });
+  updateRemoteSessionCache(key, {
+    active: false,
+    sessionId: syncMeta[key === "conway" ? "conwaySessionId" : "inventorySessionId"],
+  });
 }
 
 /**
@@ -1330,6 +1370,7 @@ function startFirestoreSubscriptions() {
       { includeMetadataChanges: true },
       (snapshot) => {
         if (!snapshot.exists) {
+          if (snapshot.metadata.fromCache) return;
           const localCounts =
             typeof loadDailyCounts === "function" ? loadDailyCounts() : {};
           if (Object.keys(localCounts).length > 0) {
@@ -1354,6 +1395,7 @@ function startFirestoreSubscriptions() {
       { includeMetadataChanges: true },
       (snapshot) => {
         if (!snapshot.exists) {
+          if (snapshot.metadata.fromCache) return;
           const localCustom =
             typeof loadDailyCustomizations === "function"
               ? loadDailyCustomizations()
@@ -1380,19 +1422,15 @@ function startFirestoreSubscriptions() {
   );
 }
 
-/**
- * Reconstruye y fusiona un snapshot remoto de `gestinv_shared/inventory` sobre el estado local
- * sin disparar escrituras de vuelta hacia Firestore.
- * @param {Object} data Datos recibidos de Firestore.
- * @param {Object} [options={}] Opciones adicionales de fusión pasadas al callback remoto.
- */
 function isSafeSyncMapKey(key) {
   return (
     typeof key === "string" &&
     key.length > 0 &&
     key !== "__proto__" &&
     key !== "constructor" &&
-    key !== "prototype"
+    key !== "prototype" &&
+    !/[./*[\]~]/.test(key) &&
+    !/^__.*__$/.test(key)
   );
 }
 
@@ -1409,6 +1447,41 @@ function copySafeSyncMap(source) {
   return out;
 }
 
+/**
+ * Fusiona dos arrays de `customItems` del Conteo Diario por `code` sin perder ítems remotos.
+ * Las entradas locales prevalecen cuando comparten el mismo código.
+ * @param {Array<Object>} remoteItems Ítems remotos actuales.
+ * @param {Array<Object>} localItems Ítems locales.
+ * @param {Set<string>} [removedCodes] Códigos eliminados localmente respecto al último snapshot conocido.
+ * @returns {Array<Object>} Lista fusionada.
+ */
+function mergeDailyCustomItems(remoteItems, localItems, removedCodes = null) {
+  const merged = [];
+  const indexByCode = new Map();
+  const addOrUpdate = (entry) => {
+    if (!entry || typeof entry !== "object" || typeof entry.code !== "string") return;
+    if (!isSafeSyncMapKey(entry.code)) return;
+    if (indexByCode.has(entry.code)) {
+      merged[indexByCode.get(entry.code)] = entry;
+    } else {
+      indexByCode.set(entry.code, merged.length);
+      merged.push(entry);
+    }
+  };
+  (Array.isArray(remoteItems) ? remoteItems : []).forEach((entry) => {
+    if (removedCodes && entry && removedCodes.has(entry.code)) return;
+    addOrUpdate(entry);
+  });
+  (Array.isArray(localItems) ? localItems : []).forEach(addOrUpdate);
+  return merged;
+}
+
+/**
+ * Reconstruye y fusiona un snapshot remoto de `gestinv_shared/inventory` sobre el estado local
+ * sin disparar escrituras de vuelta hacia Firestore.
+ * @param {Object} data Datos recibidos de Firestore.
+ * @param {Object} [options={}] Opciones adicionales de fusión pasadas al callback remoto.
+ */
 function applyRemoteInventorySnapshot(data, options = {}) {
   if (!remoteCallbacks?.applyRemoteInventory) return;
 
@@ -1535,6 +1608,13 @@ function applyRemoteDailyCustomSnapshot(data) {
   try {
     isApplyingRemoteUpdate = true;
     remoteCallbacks.applyRemoteDailyCustom(payload);
+    syncMeta.dailyCustom = {
+      flags: { ...payload.flags },
+      overrides: { ...payload.overrides },
+      customItemCodes: payload.customItems
+        .filter((e) => e && typeof e.code === "string" && isSafeSyncMapKey(e.code))
+        .map((e) => e.code),
+    };
   } finally {
     isApplyingRemoteUpdate = false;
   }
@@ -1550,14 +1630,15 @@ function applyRemoteDailyCustomSnapshot(data) {
  * @param {string} context Nombre de contexto para registro de errores.
  */
 function trackFirestoreWrite(writePromise, context) {
-  if (isAppOutdated()) return Promise.resolve();
+  if (isAppOutdated()) return Promise.resolve(false);
   pendingWriteCount++;
   setSyncStatus(navigator.onLine === false ? "sin_conexion" : "sincronizando");
 
   return writePromise
-    .then(() => {
+    .then((result) => {
       pendingWriteCount = Math.max(0, pendingWriteCount - 1);
       updateStatusAfterWrite();
+      return result !== undefined ? result : true;
     })
     .catch((err) => {
       pendingWriteCount = Math.max(0, pendingWriteCount - 1);
@@ -1567,6 +1648,7 @@ function trackFirestoreWrite(writePromise, context) {
       } else {
         setSyncStatus("error", "No se pudo guardar en la nube.");
       }
+      return false;
     });
 }
 
@@ -1819,7 +1901,7 @@ function flushInventoryMetaPatch() {
  * @param {Object} currentState Estado de inventario completo.
  */
 function pushFullInventoryState(currentState) {
-  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve();
+  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve(false);
   if (debounceTimers.inventoryCounts) clearTimeout(debounceTimers.inventoryCounts);
   if (debounceTimers.inventoryMeta) clearTimeout(debounceTimers.inventoryMeta);
   pendingInventoryCountPatch = {};
@@ -1839,7 +1921,7 @@ function pushFullInventoryState(currentState) {
         5000,
       );
     }
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
 
   const sessionId = currentState.sessionId || generateSyncSessionId("inv");
@@ -1924,12 +2006,14 @@ function pushFullInventoryState(currentState) {
                   5000,
                 );
               }
-              return;
+              return false;
             }
             commitLocalMeta();
+            return true;
           })
       : docRef.set(docPayload).then(() => {
           commitLocalMeta();
+          return true;
         });
 
   return trackFirestoreWrite(
@@ -2033,7 +2117,7 @@ function flushConwayMetaPatch() {
  * @param {Object} currentState Estado de Conway completo.
  */
 function pushFullConwayState(currentState) {
-  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve();
+  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve(false);
   if (debounceTimers.conwayStocks) clearTimeout(debounceTimers.conwayStocks);
   if (debounceTimers.conwayMeta) clearTimeout(debounceTimers.conwayMeta);
   pendingConwayStockPatch = {};
@@ -2053,7 +2137,7 @@ function pushFullConwayState(currentState) {
         5000,
       );
     }
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
 
   const sessionId = currentState.sessionId || generateSyncSessionId("conway");
@@ -2123,12 +2207,14 @@ function pushFullConwayState(currentState) {
                   5000,
                 );
               }
-              return;
+              return false;
             }
             commitLocalMeta();
+            return true;
           })
       : docRef.set(docPayload).then(() => {
           commitLocalMeta();
+          return true;
         });
 
   return trackFirestoreWrite(
@@ -2143,52 +2229,54 @@ function pushFullConwayState(currentState) {
 
 /**
  * Limpia en Firestore el documento de la sesión borrada explícitamente por el usuario.
+ * Cuando hay conexión, verifica en transacción que `existing.sessionId` coincida con la
+ * sesión que se intenta cerrar para no cerrar una sesión nueva iniciada por otro dispositivo.
  * @param {"inventory"|"conway"} mode Modo cuya sesión se borra.
- * @returns {Promise<void>}
+ * @param {string|null} [expectedSessionId=null] sessionId que se pretende cerrar.
+ * @returns {Promise<boolean>} true si se cerró; false si se omitió por conflicto o error.
  */
-function syncClearSessionToFirebase(mode) {
-  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve();
+function syncClearSessionToFirebase(mode, expectedSessionId = null) {
+  if (!isFirebaseSyncActive() || isApplyingRemoteUpdate) return Promise.resolve(false);
   const targetDoc = mode === "conway" ? "conway" : "inventory";
   const sessionId = generateSyncSessionId("clear");
+  const prevLocalState = typeof getState === "function" ? getState() : null;
+  const targetSessionId =
+    expectedSessionId ||
+    (prevLocalState && prevLocalState.mode === targetDoc && prevLocalState.sessionId) ||
+    syncMeta[targetDoc === "conway" ? "conwaySessionId" : "inventorySessionId"] ||
+    remoteSessionsCache[targetDoc]?.sessionId ||
+    null;
 
+  let clearPayload;
+  let commitClearedMeta;
   if (targetDoc === "conway") {
     if (debounceTimers.conwayStocks) clearTimeout(debounceTimers.conwayStocks);
     if (debounceTimers.conwayMeta) clearTimeout(debounceTimers.conwayMeta);
     pendingConwayStockPatch = {};
     pendingConwayMetaFull = null;
-    syncMeta.conwaySessionId = sessionId;
-    syncMeta.conwayFileName = "";
-    syncMeta.conwayStocksMap = {};
-    syncMeta.conwayItemsSig = "";
-    updateRemoteSessionCache("conway", { active: false, sessionId });
-
-    return trackFirestoreWrite(
-      getSharedDocRef("conway").set({
-        active: false,
-        sessionId,
-        fileName: "",
-        sheetName: "Sheet1",
-        items: [],
-        stocks: {},
-        updatedAt: getServerTimestamp(),
-        updatedBy: currentFirebaseUser.email || "",
-      }),
-      "conway clear session",
-    );
-  }
-
-  if (debounceTimers.inventoryCounts) clearTimeout(debounceTimers.inventoryCounts);
-  if (debounceTimers.inventoryMeta) clearTimeout(debounceTimers.inventoryMeta);
-  pendingInventoryCountPatch = {};
-  pendingInventoryMetaFull = null;
-  syncMeta.inventorySessionId = sessionId;
-  syncMeta.inventoryFileName = "";
-  syncMeta.inventoryCountMap = {};
-  syncMeta.inventoryProductsSig = "";
-  updateRemoteSessionCache("inventory", { active: false, sessionId });
-
-  return trackFirestoreWrite(
-    getSharedDocRef("inventory").set({
+    clearPayload = {
+      active: false,
+      sessionId,
+      fileName: "",
+      sheetName: "Sheet1",
+      items: [],
+      stocks: {},
+      updatedAt: getServerTimestamp(),
+      updatedBy: currentFirebaseUser.email || "",
+    };
+    commitClearedMeta = () => {
+      syncMeta.conwaySessionId = sessionId;
+      syncMeta.conwayFileName = "";
+      syncMeta.conwayStocksMap = {};
+      syncMeta.conwayItemsSig = "";
+      updateRemoteSessionCache("conway", { active: false, sessionId });
+    };
+  } else {
+    if (debounceTimers.inventoryCounts) clearTimeout(debounceTimers.inventoryCounts);
+    if (debounceTimers.inventoryMeta) clearTimeout(debounceTimers.inventoryMeta);
+    pendingInventoryCountPatch = {};
+    pendingInventoryMetaFull = null;
+    clearPayload = {
       active: false,
       sessionId,
       fileName: "",
@@ -2200,9 +2288,54 @@ function syncClearSessionToFirebase(mode) {
       counts: {},
       updatedAt: getServerTimestamp(),
       updatedBy: currentFirebaseUser.email || "",
-    }),
-    "inventory clear session",
-  );
+    };
+    commitClearedMeta = () => {
+      syncMeta.inventorySessionId = sessionId;
+      syncMeta.inventoryFileName = "";
+      syncMeta.inventoryCountMap = {};
+      syncMeta.inventoryProductsSig = "";
+      updateRemoteSessionCache("inventory", { active: false, sessionId });
+    };
+  }
+
+  const docRef = getSharedDocRef(targetDoc);
+  const writePromise =
+    navigator.onLine !== false && typeof firestoreDb.runTransaction === "function"
+      ? firestoreDb
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(docRef);
+            const existing = snap.exists ? snap.data() || {} : null;
+            if (
+              existing &&
+              existing.active === true &&
+              existing.sessionId &&
+              existing.sessionId !== targetSessionId
+            ) {
+              return { skipped: true, existing };
+            }
+            tx.set(docRef, clearPayload);
+            return { skipped: false, existing: null };
+          })
+          .then((result) => {
+            if (result && result.skipped) {
+              updateRemoteSessionCache(targetDoc, result.existing, true);
+              if (typeof showToast === "function") {
+                showToast(
+                  "ℹ️ Otro dispositivo ya inició una sesión nueva. No se cerró la sesión compartida actual.",
+                  5500,
+                );
+              }
+              return false;
+            }
+            commitClearedMeta();
+            return true;
+          })
+      : (() => {
+          commitClearedMeta();
+          return docRef.set(clearPayload).then(() => true);
+        })();
+
+  return trackFirestoreWrite(writePromise, `${targetDoc} clear session`);
 }
 
 /**
@@ -2276,6 +2409,7 @@ function flushDailyCountsPatch() {
       syncMeta.dailyCountsMap[code] = { ...patch[code] };
     }
   });
+  if (Object.keys(firestorePatch).length === 0) return;
 
   trackFirestoreWrite(
     getSharedDocRef("dailyCounts").set(
@@ -2335,24 +2469,106 @@ function syncDailyCustomizationsToFirebase(customizations) {
 }
 
 /**
- * Guarda las personalizaciones de Pedido Diario en Firestore.
+ * Guarda las personalizaciones de Pedido Diario en Firestore fusionando de forma segura
+ * `flags`, `overrides` y `customItems` para no sobrescribir cambios simultáneos de otros usuarios.
  * @param {{flags: Object, overrides: Object, customItems: Array}} [explicitPayload=null]
+ * @returns {Promise<boolean>}
  */
 function pushDailyCustomizations(explicitPayload = null) {
   const payload = explicitPayload || pendingDailyCustomPayload;
   pendingDailyCustomPayload = null;
-  if (!payload || !isFirebaseSyncActive() || isApplyingRemoteUpdate) return;
+  if (!payload || !isFirebaseSyncActive() || isApplyingRemoteUpdate) {
+    return Promise.resolve(false);
+  }
 
-  trackFirestoreWrite(
-    getSharedDocRef("dailyCustom").set({
-      flags: payload.flags || {},
-      overrides: payload.overrides || {},
-      customItems: payload.customItems || [],
-      updatedAt: getServerTimestamp(),
-      updatedBy: currentFirebaseUser.email || "",
-    }),
-    "daily customizations",
+  const docRef = getSharedDocRef("dailyCustom");
+  const safeFlags = copySafeSyncMap(payload.flags);
+  const safeOverrides = copySafeSyncMap(payload.overrides);
+  const safeCustomItems = Array.isArray(payload.customItems)
+    ? payload.customItems
+    : [];
+
+  const prev = syncMeta.dailyCustom || {
+    flags: {},
+    overrides: {},
+    customItemCodes: [],
+  };
+  const removedFlagKeys = Object.keys(prev.flags || {}).filter(
+    (k) => !Object.prototype.hasOwnProperty.call(safeFlags, k),
   );
+  const removedOverrideKeys = Object.keys(prev.overrides || {}).filter(
+    (k) => !Object.prototype.hasOwnProperty.call(safeOverrides, k),
+  );
+  const localCustomCodes = new Set(
+    safeCustomItems
+      .filter((e) => e && typeof e.code === "string" && isSafeSyncMapKey(e.code))
+      .map((e) => e.code),
+  );
+  const removedCustomCodes = new Set(
+    (prev.customItemCodes || []).filter((code) => !localCustomCodes.has(code)),
+  );
+
+  const writePromise =
+    navigator.onLine !== false && typeof firestoreDb.runTransaction === "function"
+      ? firestoreDb.runTransaction(async (tx) => {
+          const snap = await tx.get(docRef);
+          const existing = snap.exists ? snap.data() || {} : {};
+          const mergedFlags = { ...copySafeSyncMap(existing.flags) };
+          removedFlagKeys.forEach((k) => delete mergedFlags[k]);
+          Object.assign(mergedFlags, safeFlags);
+
+          const mergedOverrides = { ...copySafeSyncMap(existing.overrides) };
+          removedOverrideKeys.forEach((k) => delete mergedOverrides[k]);
+          Object.assign(mergedOverrides, safeOverrides);
+
+          const mergedCustomItems = mergeDailyCustomItems(
+            existing.customItems,
+            safeCustomItems,
+            removedCustomCodes,
+          );
+
+          tx.set(docRef, {
+            flags: mergedFlags,
+            overrides: mergedOverrides,
+            customItems: mergedCustomItems,
+            updatedAt: getServerTimestamp(),
+            updatedBy: currentFirebaseUser.email || "",
+          });
+
+          const nextDailyCustomMeta = {
+            flags: { ...mergedFlags },
+            overrides: { ...mergedOverrides },
+            customItemCodes: mergedCustomItems
+              .filter((e) => e && typeof e.code === "string" && isSafeSyncMapKey(e.code))
+              .map((e) => e.code),
+          };
+          return nextDailyCustomMeta;
+        })
+          .then((nextMeta) => {
+            syncMeta.dailyCustom = nextMeta;
+            return true;
+          })
+      : docRef
+          .set(
+            {
+              flags: safeFlags,
+              overrides: safeOverrides,
+              customItems: safeCustomItems,
+              updatedAt: getServerTimestamp(),
+              updatedBy: currentFirebaseUser.email || "",
+            },
+            { merge: true },
+          )
+          .then(() => {
+            syncMeta.dailyCustom = {
+              flags: { ...safeFlags },
+              overrides: { ...safeOverrides },
+              customItemCodes: Array.from(localCustomCodes),
+            };
+            return true;
+          });
+
+  return trackFirestoreWrite(writePromise, "daily customizations");
 }
 
 /**

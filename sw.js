@@ -5,7 +5,7 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v30";
+const CACHE_NAME = "gestinv-cache-v31";
 
 // Recursos esenciales del shell de la app, iconos y librerías locales (SheetJS, jsPDF, Firebase compat) necesarios para trabajar offline.
 const ASSETS = [
@@ -80,10 +80,14 @@ self.addEventListener("fetch", (e) => {
   if (/(?:^|\/)version\.json$/i.test(url.pathname)) {
     return;
   }
+  const host = url.hostname;
   if (
-    url.hostname.endsWith("googleapis.com") ||
-    url.hostname.endsWith("firebaseio.com") ||
-    url.hostname.endsWith("firebaseapp.com")
+    host === "googleapis.com" ||
+    host.endsWith(".googleapis.com") ||
+    host === "firebaseio.com" ||
+    host.endsWith(".firebaseio.com") ||
+    host === "firebaseapp.com" ||
+    host.endsWith(".firebaseapp.com")
   ) {
     return;
   }
