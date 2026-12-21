@@ -320,12 +320,28 @@ function extractConwayItemMeta(items) {
 }
 
 /**
- * Genera un identificador ligero para nuevas sesiones de Inventario o Conway.
+ * Genera un identificador único usando crypto.randomUUID() cuando está disponible,
+ * con respaldo basado en marca temporal y componente aleatorio para navegadores antiguos.
+ * @param {string} [prefix="id"] Prefijo descriptivo para el identificador.
+ * @returns {string} Identificador único con formato `${prefix}_${uniquePart}`.
+ */
+function generateUniqueId(prefix = "id") {
+  const safePrefix =
+    String(prefix || "id").replace(/[^a-zA-Z0-9_-]/g, "_") || "id";
+  const uniquePart =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${safePrefix}_${uniquePart}`;
+}
+
+/**
+ * Genera un identificador único para nuevas sesiones de Inventario o Conway.
  * @param {string} prefix Prefijo descriptivo ("inv" | "conway").
  * @returns {string} ID único de sesión.
  */
 function generateSyncSessionId(prefix) {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return generateUniqueId(prefix);
 }
 
 /**
@@ -938,7 +954,15 @@ async function reconcilePendingLocalChangesWithServer(
           updatedBy: currentFirebaseUser?.email || "",
         };
         if (dirtyCounts) {
-          mergePayload.counts = dirtyCounts;
+          const firestoreCounts = {};
+          Object.keys(dirtyCounts).forEach((k) => {
+            if (!isSafeSyncMapKey(k)) return;
+            firestoreCounts[k] =
+              dirtyCounts[k] === "__DELETE__"
+                ? firebase.firestore.FieldValue.delete()
+                : dirtyCounts[k];
+          });
+          mergePayload.counts = firestoreCounts;
         }
         if (pendingFlag.inventoryMetaDirty) {
           mergePayload.products = extractInventoryProductMeta(localState.products);
@@ -952,12 +976,18 @@ async function reconcilePendingLocalChangesWithServer(
           await getSharedDocRef("inventory").set(mergePayload, { merge: true });
         }
 
+        const mergedCounts = { ...(invData.counts || {}) };
+        if (dirtyCounts) {
+          Object.keys(dirtyCounts).forEach((k) => {
+            if (!isSafeSyncMapKey(k)) return;
+            if (dirtyCounts[k] === "__DELETE__") delete mergedCounts[k];
+            else mergedCounts[k] = dirtyCounts[k];
+          });
+        }
+
         const mergedRemoteData = {
           ...invData,
-          counts: {
-            ...(invData.counts || {}),
-            ...(dirtyCounts || {}),
-          },
+          counts: mergedCounts,
           ...(pendingFlag.inventoryMetaDirty
             ? {
                 products: extractInventoryProductMeta(localState.products),
@@ -1386,7 +1416,9 @@ function applyRemoteInventorySnapshot(data, options = {}) {
   // Preserva cambios locales en cola (debounce) para evitar sobrescribir lo que el usuario teclea ahora.
   Object.keys(pendingInventoryCountPatch).forEach((k) => {
     if (isSafeSyncMapKey(k)) {
-      mergedCounts[k] = pendingInventoryCountPatch[k];
+      const val = pendingInventoryCountPatch[k];
+      if (val === "__DELETE__") delete mergedCounts[k];
+      else mergedCounts[k] = val;
     }
   });
 
@@ -1603,6 +1635,13 @@ function syncSessionStateToFirebase(currentState, options = {}) {
           countDiff[k] = nextCountMap[k];
         }
       });
+      if (options.countsPatch && typeof options.countsPatch === "object") {
+        Object.keys(options.countsPatch).forEach((k) => {
+          if (isSafeSyncMapKey(k) && options.countsPatch[k] === "__DELETE__") {
+            countDiff[k] = "__DELETE__";
+          }
+        });
+      }
     }
 
     if (Object.keys(countDiff).length > 0) {
@@ -1612,6 +1651,11 @@ function syncSessionStateToFirebase(currentState, options = {}) {
     const nextSig = buildInventoryProductsSignature(currentState.products);
     if (options.metadataChanged || nextSig !== syncMeta.inventoryProductsSig) {
       queueInventoryMetaPatch(currentState, nextSig);
+    }
+
+    if (options.immediate) {
+      flushInventoryCountsPatch();
+      flushInventoryMetaPatch();
     }
     return;
   }
@@ -1694,12 +1738,23 @@ function flushInventoryCountsPatch() {
   pendingInventoryCountPatch = {};
   if (!Object.keys(patch).length || !isFirebaseSyncActive()) return;
 
-  Object.assign(syncMeta.inventoryCountMap, patch);
+  const firestorePatch = {};
+  Object.keys(patch).forEach((k) => {
+    if (!isSafeSyncMapKey(k)) return;
+    if (patch[k] === "__DELETE__") {
+      firestorePatch[k] = firebase.firestore.FieldValue.delete();
+      delete syncMeta.inventoryCountMap[k];
+    } else {
+      firestorePatch[k] = patch[k];
+      syncMeta.inventoryCountMap[k] = patch[k];
+    }
+  });
+  if (!Object.keys(firestorePatch).length) return;
 
   trackFirestoreWrite(
     getSharedDocRef("inventory").set(
       {
-        counts: patch,
+        counts: firestorePatch,
         updatedAt: getServerTimestamp(),
         updatedBy: currentFirebaseUser.email || "",
       },

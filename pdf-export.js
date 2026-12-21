@@ -170,14 +170,15 @@ function addPdfPageFooters(doc, leftLabel) {
  * @returns {Promise<void>}
  */
 async function shareOrDownloadPdf(doc, outFileName) {
+  const safeFileName = sanitizeFileName(outFileName, "informe.pdf");
   const blob = doc.output("blob");
-  const file = new File([blob], outFileName, { type: "application/pdf" });
+  const file = new File([blob], safeFileName, { type: "application/pdf" });
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({
         files: [file],
-        title: outFileName,
+        title: safeFileName,
       });
       return;
     } catch (err) {
@@ -186,7 +187,7 @@ async function shareOrDownloadPdf(doc, outFileName) {
     }
   }
 
-  doc.save(outFileName);
+  doc.save(safeFileName);
 }
 
 /**
@@ -250,7 +251,10 @@ async function exportInventoryPdf(fillZeros = false) {
     const fileBase = state.fileName
       ? state.fileName.replace(/\.xlsx?$/i, "")
       : "inventario";
-    const outFileName = `${fileBase}_COMPLETADO.pdf`;
+    const outFileName = sanitizeFileName(
+      `${fileBase}_COMPLETADO.pdf`,
+      "inventario_COMPLETADO.pdf",
+    );
 
     const { doc, startY } = createStyledPdfDocument({
       title: "Inventario Mensual",
@@ -420,7 +424,10 @@ async function exportConwayPdf(fillZeros = false) {
     const baseName = state.fileName
       ? state.fileName.replace(/\.xlsx?$/i, "")
       : "conway";
-    const outFileName = `${baseName}_PEDIDO_CONWAY.pdf`;
+    const outFileName = sanitizeFileName(
+      `${baseName}_PEDIDO_CONWAY.pdf`,
+      "conway_PEDIDO_CONWAY.pdf",
+    );
     const stockNote = fillZeros
       ? `Stocks vacíos rellenados con 0: ${emptyStockCount}`
       : `Stocks vacíos dejados en blanco: ${emptyStockCount}`;
@@ -544,7 +551,10 @@ async function exportDailyPdf(fillZeros = false) {
       else totalUnidades += item.unidades;
     });
 
-    const outFileName = `${data.fileNameBase}.pdf`;
+    const outFileName = sanitizeFileName(
+      `${data.fileNameBase}.pdf`,
+      "CONTEO_DIARIO.pdf",
+    );
     const emptyNote = fillZeros
       ? `Campos vacíos rellenados con 0: ${emptyCells}`
       : `Campos vacíos dejados en blanco: ${emptyCells}`;

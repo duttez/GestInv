@@ -1,5 +1,5 @@
 {
-  "name": "GestInv - Inventario y Pedidos Local",
+  "name": "GestInv",
   "short_name": "GestInv",
   "start_url": "./index.html",
   "display": "standalone",
@@ -8,7 +8,12 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/2897/2897785.png",
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

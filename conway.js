@@ -162,7 +162,9 @@ function parseConwayWorkbook(arrayBuffer, fileName) {
   const sessionId =
     typeof generateSyncSessionId === "function"
       ? generateSyncSessionId("conway")
-      : `conway_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      : typeof generateUniqueId === "function"
+        ? generateUniqueId("conway")
+        : `conway_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
   state = {
     ...state,
@@ -905,7 +907,10 @@ async function exportConwayExcel(fillZeros = false) {
   const baseName = state.fileName
     ? state.fileName.replace(/\.xlsx?$/i, "")
     : "conway";
-  const outFileName = `${baseName}_PEDIDO_CONWAY.xlsx`;
+  const outFileName = sanitizeFileName(
+    `${baseName}_PEDIDO_CONWAY.xlsx`,
+    "conway_PEDIDO_CONWAY.xlsx",
+  );
 
   await shareOrDownloadWorkbook(workbook, outFileName);
 }

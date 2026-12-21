@@ -231,7 +231,9 @@ function parseInventoryWorkbook(arrayBuffer, fileName) {
   const sessionId =
     typeof generateSyncSessionId === "function"
       ? generateSyncSessionId("inv")
-      : `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      : typeof generateUniqueId === "function"
+        ? generateUniqueId("inv")
+        : `inv_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
   setState({
     mode: "inventory",
@@ -493,6 +495,22 @@ function getBadgeInfo(status, filledFormats, totalFormats) {
 }
 
 /**
+ * Determina si un producto de Inventario Mensual fue añadido manualmente a posteriori
+ * (no proviene del archivo Excel importado).
+ * @param {Object} product Producto de Inventario Mensual.
+ * @returns {boolean} true si fue añadido manualmente.
+ */
+function isManuallyAddedProduct(product) {
+  if (!product) return false;
+  if (product.isAdded === true) return true;
+  if (product.isAdded === false) return false;
+  return (
+    (product.rowIndex === null || product.rowIndex === undefined) &&
+    String(product.id || "").startsWith("added_")
+  );
+}
+
+/**
  * Renderiza el listado filtrado de tarjetas de Inventario Mensual.
  */
 function renderProducts() {
@@ -619,6 +637,10 @@ function renderProducts() {
       const zeroBtnLabel = isMultiLoc
         ? "0️⃣ Zona a 0"
         : "0️⃣ Marcar vacíos a 0";
+      const isManual = isManuallyAddedProduct(p);
+      const deleteBtnHtml = isManual
+        ? `<button type="button" class="btn btn-outline btn-sm" data-inv-action="delete" data-prod-id="${safeProdId}" title="Eliminar este producto manual del Inventario Mensual">🗑️ Eliminar</button>`
+        : "";
 
       return `
       <div class="product-card ${status} ${isOpen ? "open" : ""}" id="card_${safeProdId}">
@@ -637,9 +659,10 @@ function renderProducts() {
           <div class="unit-grid">${inputsHtml}</div>
           ${breakdownHtml}
           <div class="card-actions">
-            <button class="btn btn-outline btn-sm" data-inv-action="edit" data-prod-id="${safeProdId}">✏️ Editar</button>
-            <button class="btn btn-outline btn-sm" data-inv-action="clear" data-prod-id="${safeProdId}">${clearBtnLabel}</button>
-            <button class="btn btn-primary btn-sm" data-inv-action="zero" data-prod-id="${safeProdId}">${zeroBtnLabel}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-inv-action="edit" data-prod-id="${safeProdId}">✏️ Editar</button>
+            ${deleteBtnHtml}
+            <button type="button" class="btn btn-outline btn-sm" data-inv-action="clear" data-prod-id="${safeProdId}">${clearBtnLabel}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-inv-action="zero" data-prod-id="${safeProdId}">${zeroBtnLabel}</button>
           </div>
         </div>
       </div>
@@ -863,6 +886,43 @@ function clearProduct(prodId) {
   renderProducts();
 }
 
+/**
+ * Elimina un producto añadido manualmente en Inventario Mensual previa confirmación.
+ * Impide borrar productos originales del Excel importado, limpia sus conteos/flags
+ * asociados en almacenamiento local y sincroniza el borrado con Firestore.
+ * @param {string} prodId Identificador del producto manual.
+ */
+function deleteManualProduct(prodId) {
+  const prod = findInventoryProduct(prodId);
+  if (!prod || !isManuallyAddedProduct(prod)) return;
+
+  if (
+    !confirm(
+      `¿Seguro que quieres eliminar el producto manual "${prod.name}" del Inventario Mensual?`,
+    )
+  ) {
+    return;
+  }
+
+  const removed =
+    typeof removeManualInventoryProduct === "function"
+      ? removeManualInventoryProduct(prodId)
+      : null;
+  if (!removed) return;
+
+  manualLocationOverrides.delete(prodId);
+  if (typeof lastFocusedInput !== "undefined" && state.openProductId === null) {
+    lastFocusedInput = null;
+  }
+
+  populateInventoryFilters();
+  updateCounters();
+  renderProducts();
+  if (typeof showToast === "function") {
+    showToast("Producto eliminado");
+  }
+}
+
 // ==========================================
 // 3. AÑADIR Y EDITAR PRODUCTOS DE INVENTARIO
 // ==========================================
@@ -942,7 +1002,12 @@ function openAddProductModal() {
     "➕ Añadir producto no listado";
   document.getElementById("prodFormMode").value = "add";
   document.getElementById("prodFormId").value = "";
-  document.getElementById("prodFormCode").value = "";
+  const codeInput = document.getElementById("prodFormCode");
+  codeInput.value = "";
+  codeInput.required = false;
+  codeInput.placeholder = "Ej: 0103 (vacío = código automático)";
+  const codeLabel = document.querySelector('label[for="prodFormCode"]');
+  if (codeLabel) codeLabel.textContent = "Cód. Artículo (opcional)";
   document.getElementById("prodFormName").value = "";
   document.getElementById("prodFormFamily").value = "";
   document.getElementById("prodFormSubFamily").value = "";
@@ -972,7 +1037,12 @@ function openEditProductModal(prodId) {
     "✏️ Editar producto";
   document.getElementById("prodFormMode").value = "edit";
   document.getElementById("prodFormId").value = prod.id;
-  document.getElementById("prodFormCode").value = prod.code;
+  const codeInput = document.getElementById("prodFormCode");
+  codeInput.value = prod.code;
+  codeInput.required = false;
+  codeInput.placeholder = "Ej: 0103 (vacío = conservar actual)";
+  const codeLabel = document.querySelector('label[for="prodFormCode"]');
+  if (codeLabel) codeLabel.textContent = "Cód. Artículo";
   document.getElementById("prodFormName").value = prod.name;
   document.getElementById("prodFormFamily").value =
     prod.family === "Sin familia" ? "" : prod.family;
@@ -1016,7 +1086,7 @@ function saveProductForm(e) {
   const mode = document.getElementById("prodFormMode").value;
   const prodId = document.getElementById("prodFormId").value;
 
-  const code = document.getElementById("prodFormCode").value.trim();
+  const codeRaw = document.getElementById("prodFormCode").value.trim();
   const name = document.getElementById("prodFormName").value.trim();
   const familyRaw = document.getElementById("prodFormFamily").value.trim();
   const family = familyRaw || "Sin familia";
@@ -1024,8 +1094,60 @@ function saveProductForm(e) {
   const locRaw = document.getElementById("prodFormLocation").value.trim();
   const location = locRaw ? normalizeLocationString(locRaw) : "Sin asignar";
 
-  if (!code || !name) {
-    alert("El código y el nombre del producto son obligatorios.");
+  if (!name) {
+    alert("El nombre del producto es obligatorio.");
+    return;
+  }
+
+  let finalCode = codeRaw;
+  let shouldValidateCode = Boolean(codeRaw);
+  if (mode === "edit") {
+    const existingProd = findInventoryProduct(prodId);
+    if (!existingProd) return;
+    const originalCode = String(existingProd.code || "").trim();
+    finalCode = codeRaw || originalCode;
+    shouldValidateCode = Boolean(codeRaw && codeRaw !== originalCode);
+  }
+
+  if (
+    shouldValidateCode &&
+    (typeof hasInvalidFirestoreKeyChars === "function"
+      ? hasInvalidFirestoreKeyChars(codeRaw)
+      : /[./*[\]~]/.test(codeRaw))
+  ) {
+    if (typeof showToast === "function") {
+      showToast(
+        "⚠️ Código no válido: no puede contener los caracteres . / * [ ] ~",
+        4500,
+      );
+    }
+    return;
+  }
+
+  if (mode !== "edit" && !finalCode) {
+    finalCode =
+      typeof generateUniqueId === "function"
+        ? generateUniqueId("MAN")
+        : `MAN_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    shouldValidateCode = true;
+  }
+
+  if (
+    shouldValidateCode &&
+    (typeof isValidFirestoreDailyKey === "function"
+      ? !isValidFirestoreDailyKey(finalCode)
+      : finalCode === "__proto__" ||
+        finalCode === "constructor" ||
+        finalCode === "prototype" ||
+        /[./*[\]~]/.test(finalCode) ||
+        /^__.*__$/.test(finalCode))
+  ) {
+    if (typeof showToast === "function") {
+      showToast(
+        "⚠️ Código no permitido: evita palabras reservadas o los caracteres . / * [ ] ~",
+        4500,
+      );
+    }
     return;
   }
 
@@ -1068,14 +1190,14 @@ function saveProductForm(e) {
     const oldLocation = prod.location;
     if (oldLocation !== location) {
       prod.locationModified = true;
-      recordLocationChange(code, name, oldLocation, location, prod.isAdded);
+      recordLocationChange(finalCode, name, oldLocation, location, prod.isAdded);
     }
 
     const wasMultiLoc =
       typeof isMultiLocationProduct === "function" && isMultiLocationProduct(prod);
     const prevCountsByLocation = wasMultiLoc ? prod.countsByLocation : null;
 
-    prod.code = code;
+    prod.code = finalCode;
     prod.name = name;
     prod.family = family;
     prod.subFamily = subFamily;
@@ -1095,11 +1217,14 @@ function saveProductForm(e) {
     }
     prod.isEdited = true;
   } else {
-    const newId = `added_${Date.now()}`;
+    const newId =
+      typeof generateUniqueId === "function"
+        ? generateUniqueId("added")
+        : `added_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const newProd = {
       id: newId,
       rowIndex: null,
-      code,
+      code: finalCode,
       name,
       family,
       subFamily,
@@ -1116,7 +1241,7 @@ function saveProductForm(e) {
     }
     state.products.push(newProd);
     state.openProductId = newId;
-    recordLocationChange(code, name, "Nuevo producto", location, true);
+    recordLocationChange(finalCode, name, "Nuevo producto", location, true);
   }
 
   saveToStorage({ metadataChanged: true });
@@ -1326,8 +1451,13 @@ async function exportExcel(fillZeros) {
 
   worksheet["!ref"] = XLSX.utils.encode_range(range);
 
-  const outFileName =
-    state.fileName.replace(/\.xlsx?$/i, "") + "_COMPLETADO.xlsx";
+  const baseName = state.fileName
+    ? state.fileName.replace(/\.xlsx?$/i, "")
+    : "inventario";
+  const outFileName = sanitizeFileName(
+    `${baseName}_COMPLETADO.xlsx`,
+    "inventario_COMPLETADO.xlsx",
+  );
   await shareOrDownloadWorkbook(workbook, outFileName);
 }
 

@@ -653,6 +653,19 @@ function saveDailyNewItem(e) {
     return;
   }
 
+  if (
+    codeRaw &&
+    (typeof hasInvalidFirestoreKeyChars === "function"
+      ? hasInvalidFirestoreKeyChars(codeRaw)
+      : /[./*[\]~]/.test(codeRaw))
+  ) {
+    showToast(
+      "⚠️ Código no válido: no puede contener los caracteres . / * [ ] ~",
+      4500,
+    );
+    return;
+  }
+
   const catalog = typeof getCatalog === "function" ? getCatalog() : {};
   if (codeRaw && getOwnDictValue(catalog, codeRaw)) {
     const existingName = (getOwnDictValue(catalog, codeRaw)?.nombre || codeRaw).trim();
@@ -667,13 +680,24 @@ function saveDailyNewItem(e) {
     return;
   }
 
-  const finalCode = codeRaw || `MAN_${Date.now()}`;
+  const finalCode =
+    codeRaw ||
+    (typeof generateUniqueId === "function"
+      ? generateUniqueId("MAN")
+      : `MAN_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
   if (
-    finalCode === "__proto__" ||
-    finalCode === "constructor" ||
-    finalCode === "prototype"
+    typeof isValidFirestoreDailyKey === "function"
+      ? !isValidFirestoreDailyKey(finalCode)
+      : finalCode === "__proto__" ||
+        finalCode === "constructor" ||
+        finalCode === "prototype" ||
+        /[./*[\]~]/.test(finalCode) ||
+        /^__.*__$/.test(finalCode)
   ) {
-    alert("Ese código está reservado y no se puede utilizar.");
+    showToast(
+      "⚠️ Código no permitido: evita palabras reservadas o los caracteres . / * [ ] ~",
+      4500,
+    );
     return;
   }
   const custom = loadDailyCustomizations();
@@ -757,11 +781,18 @@ function saveDailyEdit(e) {
 
     const finalCode = newCode || originalCode;
     if (
-      finalCode === "__proto__" ||
-      finalCode === "constructor" ||
-      finalCode === "prototype"
+      typeof isValidFirestoreDailyKey === "function"
+        ? !isValidFirestoreDailyKey(finalCode)
+        : finalCode === "__proto__" ||
+          finalCode === "constructor" ||
+          finalCode === "prototype" ||
+          /[./*[\]~]/.test(finalCode) ||
+          /^__.*__$/.test(finalCode)
     ) {
-      alert("Ese código está reservado y no se puede utilizar.");
+      showToast(
+        "⚠️ Código no válido: no puede contener . / * [ ] ~ ni ser una palabra reservada.",
+        4500,
+      );
       return;
     }
     if (finalCode !== originalCode) {
@@ -1061,7 +1092,10 @@ function buildDailyExportData(fillZeros = false) {
 
   return {
     title: `Conteo Diario (${dd}/${mm}/${yyyy})`,
-    fileNameBase: `CONTEO_DIARIO_${yyyy}-${mm}-${dd}`,
+    fileNameBase: sanitizeFileName(
+      `CONTEO_DIARIO_${yyyy}-${mm}-${dd}`,
+      "CONTEO_DIARIO",
+    ),
     headers,
     rows,
     items,
@@ -1100,7 +1134,10 @@ async function exportDailyExcel(fillZeros = false) {
   ];
   XLSX.utils.book_append_sheet(workbook, worksheet, "Conteo Diario");
 
-  const outFileName = `${data.fileNameBase}.xlsx`;
+  const outFileName = sanitizeFileName(
+    `${data.fileNameBase}.xlsx`,
+    "CONTEO_DIARIO.xlsx",
+  );
   await shareOrDownloadWorkbook(workbook, outFileName);
   showToast(`✅ Exportado ${outFileName}`, 3500);
 }

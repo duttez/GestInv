@@ -5,9 +5,9 @@
  */
 
 // Identificador de versión de caché; debe incrementarse solo cuando cambien los archivos estáticos.
-const CACHE_NAME = "gestinv-cache-v29";
+const CACHE_NAME = "gestinv-cache-v30";
 
-// Recursos esenciales del shell de la app y librerías (SheetJS, jsPDF, Firebase compat) necesarios para trabajar offline.
+// Recursos esenciales del shell de la app, iconos y librerías locales (SheetJS, jsPDF, Firebase compat) necesarios para trabajar offline.
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,12 +22,14 @@ const ASSETS = [
   "./pdf-export.js",
   "./app.js",
   "./manifest.json",
-  "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
-  "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",
-  "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js",
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js",
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png",
+  "./vendor/xlsx.full.min.js",
+  "./vendor/jspdf.umd.min.js",
+  "./vendor/jspdf.plugin.autotable.min.js",
+  "./vendor/firebase-app-compat.js",
+  "./vendor/firebase-auth-compat.js",
+  "./vendor/firebase-firestore-compat.js",
 ];
 
 // Instalación: precachea todos los recursos críticos y fuerza la activación inmediata
@@ -57,34 +59,44 @@ self.addEventListener("activate", (e) => {
 });
 
 // Interceptación de peticiones (Cache-First con respaldo en red y fallback offline):
-// 0. Excluye peticiones no GET, version.json (siempre directo a red para el control de
-//    versión obligatoria) y tráfico de API de Firebase Auth/Firestore para que su
-//    propia persistencia offline gestione la sincronización sin recibir index.html.
+// 0. Excluye peticiones no GET, esquemas no http/https (ej. extensiones de navegador),
+//    version.json (siempre directo a red para el control de versión obligatoria) y tráfico
+//    de API de Firebase Auth/Firestore para que su propia persistencia offline gestione
+//    la sincronización sin recibir index.html.
 // 1. Busca primero en caché ignorando parámetros query (ignoreSearch) para garantizar acierto local.
 // 2. Si no está en caché, intenta descargarlo de la red.
-// 3. Si no hay conexión y falla la red, devuelve index.html como shell de respaldo.
+// 3. Si no hay conexión y falla la red, devuelve index.html únicamente para peticiones de navegación.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  let url;
   try {
-    const url = new URL(e.request.url);
-    if (/(?:^|\/)version\.json$/i.test(url.pathname)) {
-      return;
-    }
-    if (
-      url.hostname.endsWith("googleapis.com") ||
-      url.hostname.endsWith("firebaseio.com") ||
-      url.hostname.endsWith("firebaseapp.com")
-    ) {
-      return;
-    }
+    url = new URL(e.request.url);
   } catch (err) {
-    // Si la URL no es parseable, excluye igualmente version.json y continúa el flujo normal.
-    if (String(e.request.url || "").includes("version.json")) return;
+    return;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return;
+  }
+  if (/(?:^|\/)version\.json$/i.test(url.pathname)) {
+    return;
+  }
+  if (
+    url.hostname.endsWith("googleapis.com") ||
+    url.hostname.endsWith("firebaseio.com") ||
+    url.hostname.endsWith("firebaseapp.com")
+  ) {
+    return;
   }
 
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((res) => {
-      return res || fetch(e.request).catch(() => caches.match("./index.html"));
+      if (res) return res;
+      return fetch(e.request).catch(() => {
+        if (e.request.mode === "navigate") {
+          return caches.match("./index.html");
+        }
+        return Response.error();
+      });
     }),
   );
 });

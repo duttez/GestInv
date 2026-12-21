@@ -6,30 +6,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#0f172a" id="metaThemeColor" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn-icons-png.flaticon.com; font-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://www.gstatic.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GestInv" />
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2897/2897785.png" />
+    <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <title>GestInv</title>
     <link rel="manifest" href="manifest.json" />
     <!-- SheetJS para leer y escribir .xlsx en local -->
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="./vendor/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <!-- jsPDF y jspdf-autotable para exportar informes PDF en local -->
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+    <script src="./vendor/jspdf.umd.min.js"></script>
+    <script src="./vendor/jspdf.plugin.autotable.min.js"></script>
     <!-- Firebase SDK compat v10.12.2 para autenticación y sincronización en tiempo real -->
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-    <!--suppress JSUnresolvedLibraryURL -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="./vendor/firebase-app-compat.js"></script>
+    <script src="./vendor/firebase-auth-compat.js"></script>
+    <script src="./vendor/firebase-firestore-compat.js"></script>
 </head>
 
 <body>
@@ -121,8 +115,8 @@
 
                 <div class="form-grid-2">
                     <div class="form-group">
-                        <label for="prodFormCode">Cód. Artículo *</label>
-                        <input type="text" id="prodFormCode" required placeholder="Ej: 0103" />
+                        <label for="prodFormCode">Cód. Artículo (opcional)</label>
+                        <input type="text" id="prodFormCode" placeholder="Ej: 0103 (vacío = código automático)" />
                     </div>
                     <div class="form-group">
                         <label for="prodFormFamily">Familia</label>

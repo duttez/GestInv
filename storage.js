@@ -15,6 +15,7 @@ const PENDING_LOCAL_SYNC_KEY = "gestinv_pending_local_sync";
 
 const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const RESERVED_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const FIRESTORE_INVALID_KEY_CHARS_RE = /[./*[\]~]/;
 let lastQuotaToastAt = 0;
 
 function isPlainObject(val) {
@@ -26,6 +27,31 @@ function isSafeObjectKey(key) {
     typeof key === "string" &&
     key.length > 0 &&
     !RESERVED_OBJECT_KEYS.has(key)
+  );
+}
+
+/**
+ * Detecta si una clave contiene caracteres reservados por Firestore en rutas de mapa
+ * (`.`, `/`, `*`, `[`, `]`, `~`).
+ * @param {string} key Código o clave a comprobar.
+ * @returns {boolean} true si contiene algún carácter no permitido.
+ */
+function hasInvalidFirestoreKeyChars(key) {
+  return FIRESTORE_INVALID_KEY_CHARS_RE.test(String(key ?? ""));
+}
+
+/**
+ * Comprueba si un código del Conteo Diario es seguro como clave de mapa en Firestore
+ * (`daily_counts` / `daily_custom`): no vacío, no reservado por JS/Firestore (`__...__`)
+ * y sin caracteres `.`, `/`, `*`, `[`, `]`, `~`.
+ * @param {string} key Código a validar.
+ * @returns {boolean} true si es válido para persistencia y sincronización.
+ */
+function isValidFirestoreDailyKey(key) {
+  return (
+    isSafeObjectKey(key) &&
+    !FIRESTORE_INVALID_KEY_CHARS_RE.test(key) &&
+    !/^__.*__$/.test(key)
   );
 }
 
@@ -268,14 +294,14 @@ function markPendingLocalSync(area, details = {}) {
     flag.daily = true;
     if (details.deletedCode && isSafeObjectKey(details.deletedCode)) {
       flag.dailyCounts[details.deletedCode] = "__DELETE__";
-    } else if (details.changedCode && isSafeObjectKey(details.changedCode)) {
+    } else if (details.changedCode && isValidFirestoreDailyKey(details.changedCode)) {
       flag.dailyCounts[details.changedCode] = details.countEntry || {
         cajas: null,
         unidades: null,
       };
     } else if (isPlainObject(details.countsPatch)) {
       Object.keys(details.countsPatch).forEach((k) => {
-        if (isSafeObjectKey(k)) flag.dailyCounts[k] = details.countsPatch[k];
+        if (isValidFirestoreDailyKey(k)) flag.dailyCounts[k] = details.countsPatch[k];
       });
     }
     if (details.customDirty) {
@@ -649,6 +675,88 @@ function findInventoryProduct(prodId) {
 }
 
 /**
+ * Elimina de la sesión en memoria un producto añadido manualmente a posteriori,
+ * limpia sus registros asociados en `locationChanges`, prepara el parche `"__DELETE__"`
+ * para borrar sus claves de conteo en Firestore y persiste/sincroniza de inmediato.
+ * @param {string} prodId Identificador del producto manual.
+ * @returns {Object|null} Producto eliminado o null si no existía o provenía del Excel original.
+ */
+function removeManualInventoryProduct(prodId) {
+  if (!Array.isArray(state.products)) return null;
+  const idx = state.products.findIndex((p) => p.id === prodId);
+  if (idx === -1) return null;
+
+  const prod = state.products[idx];
+  const isManual =
+    typeof isManuallyAddedProduct === "function"
+      ? isManuallyAddedProduct(prod)
+      : prod.isAdded === true ||
+        (prod.isAdded !== false &&
+          (prod.rowIndex === null || prod.rowIndex === undefined) &&
+          String(prod.id || "").startsWith("added_"));
+  if (!isManual) return null;
+
+  const countsPatch = {};
+  if (typeof buildInventoryCountKey === "function") {
+    const dupCodes =
+      typeof findDuplicateProductCodes === "function"
+        ? findDuplicateProductCodes(state.products)
+        : new Set();
+    const hasDup = dupCodes.has(String(prod.code || "").trim());
+    const locs =
+      typeof getProductLocations === "function"
+        ? getProductLocations(prod)
+        : [];
+    const formats = Array.isArray(prod.formats) ? prod.formats : [];
+
+    if (locs.length >= 2) {
+      locs.forEach((loc) => {
+        formats.forEach((_, fIdx) => {
+          const key = buildInventoryCountKey(prod, fIdx, loc, hasDup);
+          if (isSafeObjectKey(key)) countsPatch[key] = "__DELETE__";
+        });
+      });
+    } else {
+      formats.forEach((_, fIdx) => {
+        const key = buildInventoryCountKey(prod, fIdx, null, hasDup);
+        if (isSafeObjectKey(key)) countsPatch[key] = "__DELETE__";
+      });
+    }
+  }
+
+  state.products.splice(idx, 1);
+  if (state.openProductId === prodId) {
+    state.openProductId = null;
+  }
+
+  const prodCode = String(prod.code || "").trim();
+  const hasOtherWithCode = prodCode
+    ? state.products.some((p) => String(p.code || "").trim() === prodCode)
+    : false;
+  if (Array.isArray(state.locationChanges)) {
+    state.locationChanges = state.locationChanges.filter((entry) => {
+      if (!entry) return false;
+      if (entry.isAdded !== true) return true;
+      const entryCode = String(entry.code || "").trim();
+      if (prodCode && !hasOtherWithCode && entryCode === prodCode) {
+        return false;
+      }
+      return !(entryCode === prodCode && entry.name === prod.name);
+    });
+  }
+
+  const syncOptions = {
+    metadataChanged: true,
+    immediate: true,
+  };
+  if (Object.keys(countsPatch).length > 0) {
+    syncOptions.countsPatch = countsPatch;
+  }
+  saveToStorage(syncOptions);
+  return prod;
+}
+
+/**
  * Devuelve la lista de artículos de Pedido Conway cargados en la sesión actual.
  * @returns {Array<Object>} Arreglo de artículos Conway.
  */
@@ -936,7 +1044,7 @@ function normalizeDailyStoredCount(val) {
  */
 function setDailyItemCount(code, cajas, unidades) {
   const counts = loadDailyCounts();
-  if (!isSafeObjectKey(code)) return counts;
+  if (!isValidFirestoreDailyKey(code)) return counts;
   counts[code] = {
     cajas: normalizeDailyStoredCount(cajas),
     unidades: normalizeDailyStoredCount(unidades),

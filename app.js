@@ -6,8 +6,8 @@
  * los modales globales, las notificaciones toast y utilidades comunes.
  */
 
-const APP_VERSION = "4.3.3";
-const APP_CACHE_VERSION = "gestinv-cache-v29";
+const APP_VERSION = "4.3.4";
+const APP_CACHE_VERSION = "gestinv-cache-v30";
 let appVersionLabel = APP_VERSION;
 window.__GESTINV_OUTDATED__ = false;
 
@@ -63,10 +63,10 @@ window.addEventListener("DOMContentLoaded", async () => {
 
 /**
  * Devuelve el título visible de la aplicación usando la versión cargada.
- * @returns {string} Cadena con formato "GestInv-X.Y.Z" o "GestInv".
+ * @returns {string} Cadena con formato "GestInv vX.Y.Z" o "GestInv".
  */
 function formatAppTitle() {
-  return appVersionLabel ? `GestInv-${appVersionLabel}` : "GestInv";
+  return appVersionLabel ? `GestInv v${appVersionLabel}` : "GestInv";
 }
 
 /**
@@ -279,6 +279,7 @@ function setupEventListeners() {
         if (invAction === "toggle") toggleCard(prodId);
         else if (invAction === "select-loc") selectProductLocation(prodId, Number(locIdx));
         else if (invAction === "edit") openEditProductModal(prodId);
+        else if (invAction === "delete") deleteManualProduct(prodId);
         else if (invAction === "clear") clearProduct(prodId);
         else if (invAction === "zero") setAllZero(prodId);
         return;
@@ -2120,17 +2121,18 @@ function showToast(message, duration = 4500) {
  * @returns {Promise<void>}
  */
 async function shareOrDownloadWorkbook(workbook, outFileName) {
+  const safeFileName = sanitizeFileName(outFileName, "exportacion.xlsx");
   const wbout = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
   const blob = new Blob([wbout], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const file = new File([blob], outFileName, { type: blob.type });
+  const file = new File([blob], safeFileName, { type: blob.type });
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({
         files: [file],
-        title: outFileName,
+        title: safeFileName,
       });
       return;
     } catch (err) {
@@ -2139,7 +2141,44 @@ async function shareOrDownloadWorkbook(workbook, outFileName) {
     }
   }
 
-  XLSX.writeFile(workbook, outFileName);
+  XLSX.writeFile(workbook, safeFileName);
+}
+
+/**
+ * Sanitiza un nombre de archivo reemplazando caracteres prohibidos o problemáticos
+ * (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` y caracteres de control) por `_`,
+ * limitando la longitud máxima y evitando nombres vacíos. Preserva la extensión final
+ * cuando es necesario truncar por longitud.
+ * @param {string} name Nombre de archivo o cadena base sin sanitizar.
+ * @param {string} [fallback="archivo"] Nombre alternativo si el resultado queda vacío.
+ * @returns {string} Nombre de archivo seguro (máximo 100 caracteres).
+ */
+function sanitizeFileName(name, fallback = "archivo") {
+  const MAX_LEN = 100;
+  let cleaned = String(name ?? "")
+    .replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.\s]+|[.\s]+$/g, "");
+
+  if (!cleaned || /^_+$/.test(cleaned)) {
+    cleaned = fallback;
+  }
+
+  if (cleaned.length > MAX_LEN) {
+    const extMatch = cleaned.match(/(\.[a-zA-Z0-9]{1,10})$/);
+    if (extMatch && extMatch[1].length < MAX_LEN) {
+      const ext = extMatch[1];
+      const stem = cleaned
+        .slice(0, MAX_LEN - ext.length)
+        .replace(/[.\s]+$/, "");
+      cleaned = (stem || fallback) + ext;
+    } else {
+      cleaned = cleaned.slice(0, MAX_LEN).replace(/[.\s]+$/, "") || fallback;
+    }
+  }
+
+  return cleaned || fallback;
 }
 
 /**
